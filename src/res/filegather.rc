@@ -1,0 +1,59 @@
+#pragma code_page(65001)
+
+#include <windows.h>
+
+#define IDI_FILEGATHER 101
+
+#ifdef FG_SETUP_MANIFEST_ONLY
+1 24 "setup.manifest"
+#else
+1 24 "app.manifest"
+#endif
+IDI_FILEGATHER ICON "filegather.ico"
+
+#ifndef FG_FILEFLAGS
+#define FG_FILEFLAGS 0x0L
+#endif
+
+#ifdef FG_PORTABLE
+#define FG_FILE_DESC "文件归集器 FileGather (免安装版)"
+#if defined(FG_ARCH_X64)
+#define FG_ORIG_FILENAME "FileGather-x64.exe"
+#elif defined(FG_ARCH_X86)
+#define FG_ORIG_FILENAME "FileGather-x86.exe"
+#else
+#define FG_ORIG_FILENAME "FileGather.exe"
+#endif
+#else
+#define FG_FILE_DESC "文件归集器 FileGather"
+#define FG_ORIG_FILENAME "FileGather.exe"
+#endif
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,1,0,0
+ PRODUCTVERSION 0,1,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS FG_FILEFLAGS
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName", "FileGather (@bg2foa)"
+            VALUE "FileDescription", FG_FILE_DESC
+            VALUE "FileVersion", "0.1.0.0"
+            VALUE "InternalName", "FileGather"
+            VALUE "LegalCopyright", "Copyright (C) 2026 FileGather (@bg2foa) - GPL-3.0"
+            VALUE "OriginalFilename", FG_ORIG_FILENAME
+            VALUE "ProductName", "文件归集器 (FileGather)"
+            VALUE "ProductVersion", "0.1.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 1200
+    END
+END
