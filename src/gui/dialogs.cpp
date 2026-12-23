@@ -2,16 +2,19 @@
 #include "icons.hpp"
 
 #include "../core/gather.hpp"
+#include "../core/portable_device.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <commctrl.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <uxtheme.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <set>
 
@@ -205,10 +208,11 @@ std::wstring pick_folder_dialog(HWND owner, const wchar_t* title,
     if (title) dlg->SetTitle(title);
     DWORD opts = 0;
     dlg->GetOptions(&opts);
-    dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    // Allow picking both local filesystem folders and Windows portable device (phone MTP) folders
+    dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST);
 
-    // Pre-navigate Windows Explorer folder tree dialog to current directory if valid
-    if (!initial_dir.empty()) {
+    // Pre-navigate Windows Explorer folder tree dialog to current local directory if valid
+    if (!initial_dir.empty() && !is_portable_path(initial_dir)) {
         std::error_code ec;
         if (fs::is_directory(initial_dir, ec)) {
             IShellItem* init_item = nullptr;
@@ -226,8 +230,17 @@ std::wstring pick_folder_dialog(HWND owner, const wchar_t* title,
         if (SUCCEEDED(dlg->GetResult(&item)) && item) {
             PWSTR p = nullptr;
             if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p)) && p) {
-                result = p;
+                std::wstring fs_path = p;
                 CoTaskMemFree(p);
+                if (fs::is_directory(fs_path)) {
+                    result = normalize_dir_path(fs_path);
+                } else {
+                    result = resolve_shell_parsing_to_portable_path(fs_path);
+                }
+            } else if (SUCCEEDED(item->GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING, &p)) && p) {
+                std::wstring parsing = p;
+                CoTaskMemFree(p);
+                result = resolve_shell_parsing_to_portable_path(parsing);
             }
             item->Release();
         }
@@ -239,6 +252,19 @@ std::wstring pick_folder_dialog(HWND owner, const wchar_t* title,
 void open_folder_in_explorer(const std::wstring& path) {
     if (path.empty()) return;
     ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+bool open_any_path_in_explorer(HWND owner, const std::wstring& path) {
+    if (path.empty()) return false;
+    if (is_portable_path(path)) {
+        return open_portable_path_in_explorer(path);
+    }
+    std::error_code ec;
+    if (fs::is_directory(path, ec)) {
+        ShellExecuteW(owner, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return true;
+    }
+    return false;
 }
 
 void draw_flat_button(const DRAWITEMSTRUCT& dis, const FlatButtonState& state, HFONT font) {
@@ -541,7 +567,7 @@ struct AboutDlgState {
     bool done = false;
     RECT rc_link{};
     int client_w = 380;
-    int ftr_y = 190;
+    int ftr_y = 182;
     int ok_w = 72;
 
     int S(int px) const { return ScaleDpi(px, dpi); }
@@ -553,7 +579,7 @@ void update_about_link_rect(HWND hwnd, AboutDlgState* st) {
     if (!hdc) return;
     const auto& S10n = get_strings(st->lang);
     const int tx = st->S(24 + 42 / 2 - 1); // 软件图标视觉中轴线 (44，与 24..66 图标居中精确对齐)
-    const int link_y = st->S(150);
+    const int link_y = st->S(148);
 
     HGDIOBJ old = SelectObject(hdc, st->font_ui);
     SIZE sz_pre{};
@@ -597,7 +623,7 @@ LRESULT CALLBACK AboutWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->font_link = CreateFontW(-st->S(13), 0, 0, 0, FW_NORMAL, FALSE, TRUE, FALSE,
                                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                                         CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-            st->font_title = CreateFontW(-st->S(20), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+            st->font_title = CreateFontW(-st->S(21), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
                                          DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                                          CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
             st->br_bg = CreateSolidBrush(Palette::Bg);
@@ -645,13 +671,9 @@ LRESULT CALLBACK AboutWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 SetBkMode(hdc, TRANSPARENT);
                 HGDIOBJ old = SelectObject(hdc, st->font_title);
                 SetTextColor(hdc, Palette::Blue);
-                RECT tr{st->S(82), st->S(16), rc.right - st->S(18), st->S(44)};
-                DrawTextW(hdc, S10n.about_title_main, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-                SelectObject(hdc, st->font_ui);
-                SetTextColor(hdc, Palette::Muted);
-                RECT tr_en{st->S(82), st->S(44), rc.right - st->S(18), st->S(68)};
-                DrawTextW(hdc, S10n.about_subtitle, -1, &tr_en, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                // 标题仅保留蓝色粗体英文名 FileGather，与左侧图标 (y=20..62) 上下居中对齐（参考 SecureShardStorage）
+                RECT tr{st->S(82), st->S(kIconY), rc.right - st->S(20), st->S(kIconY + kIconSz)};
+                DrawTextW(hdc, L"FileGather", -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
                 // 关于页下方内容左侧对齐到软件图标中轴线 (kIconX + kIconSz / 2 - 1 = 44)
                 const int tx = st->S(kIconX + kIconSz / 2 - 1);
@@ -663,12 +685,12 @@ LRESULT CALLBACK AboutWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     S10n.about_author,
                 };
                 for (int i = 0; i < 3; ++i) {
-                    const int ly = st->S(78 + i * 24);
+                    const int ly = st->S(74 + i * 24);
                     TextOutW(hdc, tx, ly, lines[i].c_str(), static_cast<int>(lines[i].size()));
                 }
 
                 // 第 4 行：GitHub仓库：bg2foa/FileGather（bg2foa/FileGather 为可点击超链接）
-                const int link_y = st->S(150);
+                const int link_y = st->S(148);
                 const std::wstring gh_pre = S10n.about_github_prefix;
                 TextOutW(hdc, tx, link_y, gh_pre.c_str(), static_cast<int>(gh_pre.size()));
                 SIZE sz_pre{};
@@ -1863,6 +1885,1079 @@ bool show_flat_input_dialog(HWND owner, UINT, const std::wstring& title,
     st.accent = DialogAccent::Info;
     if (run_flat_prompt_modal(owner, st) == 1) {
         inout_value = st.input_value;
+        return true;
+    }
+    return false;
+}
+
+// ============================================================
+// Dual-Mode Storage Folder Picker Dialog (Local PC / Phone Storage)
+// ============================================================
+namespace {
+
+enum PickStorageCtrlId : int {
+    ID_SP_TAB_LOCAL   = 4101,
+    ID_SP_TAB_PHONE   = 4102,
+    ID_SP_BTN_BROWSE  = 4103,
+    ID_SP_PATH_EDIT   = 4104,
+    ID_SP_BTN_UP      = 4105,
+    ID_SP_BTN_NEWDIR  = 4106,
+    ID_SP_BTN_REFRESH = 4107,
+    ID_SP_LIST        = 4108,
+    ID_SP_BTN_OK      = 4109,
+    ID_SP_BTN_CANCEL  = 4110,
+};
+
+struct PickStorageState {
+    HINSTANCE hinst = nullptr;
+    HICON icon_app = nullptr;
+    UINT dpi = 96;
+    std::wstring title;
+    ActiveLang lang = ActiveLang::Zh;
+    bool phone_tab = false;
+    std::wstring local_path;
+    std::wstring phone_path = L"mtp://";
+    std::wstring initial_dir;
+    std::wstring selected_dir;
+    bool accepted = false;
+    bool done = false;
+    bool phone_ok = true;
+    bool phone_had_error = false;
+    bool tabs_sized = false;
+    UINT passed_dpi = 96;
+
+    HFONT font_ui = nullptr;
+    HBRUSH br_bg = nullptr;
+    HoverTooltip hover_tip;
+
+    HWND h_tab_local = nullptr;
+    HWND h_tab_phone = nullptr;
+    HWND h_btn_browse = nullptr;
+    HWND h_path_edit = nullptr;
+    HWND h_btn_up = nullptr;
+    HWND h_btn_newdir = nullptr;
+    HWND h_btn_refresh = nullptr;
+    HWND h_list = nullptr;
+    HWND h_btn_cancel = nullptr;
+    HWND h_btn_ok = nullptr;
+
+    FlatButtonState btn_states[4112]{};
+    std::wstring btn_tooltips[4112]{};
+    HWND hov_text_btn = nullptr;
+
+    std::vector<DirEntryInfo> list_entries;
+    std::vector<uint8_t> row_flags; // bit0=is_dir, bit1=is_parent_dir
+    bool has_parent_row = false;
+    std::wstring parent_row_path;
+
+    int S(int px) const { return ScaleDpi(px, dpi); }
+};
+
+void align_picker_edit_vcenter(HWND edit, HFONT font_ui, int dpi) {
+    if (!edit) return;
+    RECT rc{};
+    SendMessageW(edit, EM_GETRECT, 0, reinterpret_cast<LPARAM>(&rc));
+    RECT wrc{};
+    GetClientRect(edit, &wrc);
+    int font_h = ScaleDpi(18, dpi);
+    if (HDC hdc = GetDC(edit)) {
+        HGDIOBJ old = font_ui ? SelectObject(hdc, font_ui) : nullptr;
+        TEXTMETRICW tm{};
+        if (GetTextMetricsW(hdc, &tm)) font_h = tm.tmHeight;
+        if (old) SelectObject(hdc, old);
+        ReleaseDC(edit, hdc);
+    }
+    int pad = (wrc.bottom - wrc.top - font_h) / 2;
+    if (pad < 2) pad = 2;
+    rc.top = pad;
+    rc.bottom = wrc.bottom;
+    SendMessageW(edit, EM_SETRECT, 0, reinterpret_cast<LPARAM>(&rc));
+}
+
+LRESULT CALLBACK PickerBtnSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
+                                        UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
+    auto* st = reinterpret_cast<PickStorageState*>(dwRefData);
+    const int id = static_cast<int>(uIdSubclass);
+    if (!st || id < 0 || id >= 4112) return DefSubclassProc(hwnd, msg, wp, lp);
+    auto& bs = st->btn_states[id];
+
+    switch (msg) {
+        case WM_MOUSEMOVE:
+            if (IsWindowEnabled(hwnd)) {
+                if (!bs.hovered) {
+                    bs.hovered = true;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                    TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd, 0};
+                    TrackMouseEvent(&tme);
+                }
+                if (bs.icon != IconKind::None && !st->btn_tooltips[id].empty()) {
+                    st->hover_tip.schedule_show(hwnd, st->btn_tooltips[id]);
+                }
+            }
+            break;
+        case WM_MOUSELEAVE:
+            if (bs.hovered || bs.pressed) {
+                bs.hovered = false;
+                bs.pressed = false;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            st->hover_tip.cancel_and_hide();
+            break;
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK:
+            st->hover_tip.cancel_and_hide();
+            if (!bs.pressed) {
+                bs.pressed = true;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            break;
+        case WM_LBUTTONUP:
+        case WM_CAPTURECHANGED:
+            if (bs.pressed) {
+                bs.pressed = false;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            break;
+        case WM_ENABLE:
+            if (!wp) {
+                bs.hovered = false;
+                bs.pressed = false;
+                st->hover_tip.cancel_and_hide();
+            }
+            InvalidateRect(hwnd, nullptr, FALSE);
+            break;
+        case WM_NCDESTROY:
+            RemoveWindowSubclass(hwnd, &PickerBtnSubclassProc, uIdSubclass);
+            break;
+    }
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
+LRESULT CALLBACK PickerHeaderSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
+                                          UINT_PTR, DWORD_PTR dwRefData) {
+    auto* st = reinterpret_cast<PickStorageState*>(dwRefData);
+    if (!st) return DefSubclassProc(hwnd, msg, wp, lp);
+
+    switch (msg) {
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps{};
+            HDC hdc = BeginPaint(hwnd, &ps);
+            RECT hrc{};
+            GetClientRect(hwnd, &hrc);
+            FillRectColor(hdc, hrc, Palette::Bg);
+
+            SetBkMode(hdc, TRANSPARENT);
+            SetTextColor(hdc, Palette::Dark);
+            HFONT fnt = st->font_ui ? st->font_ui : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+            HGDIOBJ old = SelectObject(hdc, fnt);
+
+            int cnt = static_cast<int>(SendMessageW(hwnd, HDM_GETITEMCOUNT, 0, 0));
+            for (int i = 0; i < cnt; ++i) {
+                RECT irc{};
+                SendMessageW(hwnd, HDM_GETITEMRECT, i, reinterpret_cast<LPARAM>(&irc));
+                if (IsRectEmpty(&irc)) continue;
+
+                FillRectColor(hdc, irc, Palette::Bg);
+
+                wchar_t text[128]{};
+                HDITEMW hdi{};
+                hdi.mask = HDI_TEXT;
+                hdi.pszText = text;
+                hdi.cchTextMax = 128;
+                SendMessageW(hwnd, HDM_GETITEMW, i, reinterpret_cast<LPARAM>(&hdi));
+
+                RECT tr{irc.left + st->S(8), irc.top, irc.right - st->S(4), irc.bottom - st->S(1)};
+                DrawTextW(hdc, text, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+                RECT vr{irc.right - 1, irc.top + st->S(4), irc.right, irc.bottom - st->S(2)};
+                FillRectColor(hdc, vr, Palette::Divider);
+            }
+
+            RECT br{hrc.left, hrc.bottom - 1, hrc.right, hrc.bottom};
+            FillRectColor(hdc, br, Palette::Border);
+
+            if (old) SelectObject(hdc, old);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_NCDESTROY:
+            RemoveWindowSubclass(hwnd, &PickerHeaderSubclassProc, 0);
+            break;
+    }
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
+void resize_picker_columns(HWND lv, bool is_en, UINT dpi) {
+    if (!lv) return;
+    RECT crc{};
+    GetClientRect(lv, &crc);
+    int total = crc.right;
+    if (total <= ScaleDpi(120, dpi)) return;
+    bool has_vsb = (GetWindowLongPtrW(lv, GWL_STYLE) & WS_VSCROLL) != 0;
+    int sb = has_vsb ? GetSystemMetrics(SM_CXVSCROLL) : 0;
+    int usable = std::max(ScaleDpi(180, dpi), total - sb - ScaleDpi(2, dpi));
+
+    int c0 = is_en ? (usable * 36 / 100) : (usable * 38 / 100);
+    int c1 = is_en ? (usable * 16 / 100) : (usable * 18 / 100);
+    int c2 = is_en ? (usable * 29 / 100) : (usable * 26 / 100);
+    int c3 = std::max(ScaleDpi(60, dpi), usable - c0 - c1 - c2);
+
+    SendMessageW(lv, LVM_SETCOLUMNWIDTH, 0, MAKELPARAM(c0, 0));
+    SendMessageW(lv, LVM_SETCOLUMNWIDTH, 1, MAKELPARAM(c1, 0));
+    SendMessageW(lv, LVM_SETCOLUMNWIDTH, 2, MAKELPARAM(c2, 0));
+    SendMessageW(lv, LVM_SETCOLUMNWIDTH, 3, MAKELPARAM(c3, 0));
+}
+
+void refresh_picker_phone_list(HWND hwnd, PickStorageState* st) {
+    if (!st || !st->h_list) return;
+    const auto& S10n = get_strings(st->lang);
+    SendMessageW(st->h_list, WM_SETREDRAW, FALSE, 0);
+    SendMessageW(st->h_list, LVM_DELETEALLITEMS, 0, 0);
+    st->list_entries.clear();
+    st->row_flags.clear();
+    st->has_parent_row = false;
+    st->parent_row_path.clear();
+    st->phone_had_error = false;
+
+    set_window_text_str(st->h_path_edit, st->phone_path);
+    align_picker_edit_vcenter(st->h_path_edit, st->font_ui, st->dpi);
+    int row = 0;
+
+    std::wstring par = parent_portable_path(st->phone_path);
+    if (!par.empty()) {
+        st->has_parent_row = true;
+        st->parent_row_path = par;
+        LVITEMW lvi{};
+        lvi.mask = LVIF_TEXT | LVIF_PARAM;
+        lvi.iItem = row;
+        lvi.iSubItem = 0;
+        lvi.pszText = const_cast<wchar_t*>(S10n.lv_parent_dir);
+        lvi.lParam = -1;
+        int idx = static_cast<int>(SendMessageW(st->h_list, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&lvi)));
+        if (idx >= 0) {
+            std::wstring up_t = L"<UP>";
+            std::wstring mod_t = L"";
+            std::wstring par_t = S10n.lv_parent_type;
+            ListView_SetItemText(st->h_list, idx, 1, const_cast<wchar_t*>(up_t.c_str()));
+            ListView_SetItemText(st->h_list, idx, 2, const_cast<wchar_t*>(mod_t.c_str()));
+            ListView_SetItemText(st->h_list, idx, 3, const_cast<wchar_t*>(par_t.c_str()));
+        }
+        st->row_flags.push_back(0x03); // is_dir | is_parent_dir
+        row++;
+    } else if (st->phone_path.size() <= 6) {
+        // Unified return-to-local row at mtp:// root
+        st->has_parent_row = true;
+        st->parent_row_path.clear(); // empty sentinel => return to Local PC
+        LVITEMW lvi{};
+        lvi.mask = LVIF_TEXT | LVIF_PARAM;
+        lvi.iItem = row;
+        lvi.iSubItem = 0;
+        std::wstring back_name = std::wstring(L"[..] ") + S10n.menu_back_to_local;
+        lvi.pszText = const_cast<wchar_t*>(back_name.c_str());
+        lvi.lParam = -1;
+        int idx = static_cast<int>(SendMessageW(st->h_list, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&lvi)));
+        if (idx >= 0) {
+            std::wstring loc_t = L"<LOC>";
+            std::wstring mod_t = L"";
+            std::wstring par_t = S10n.lv_parent_type;
+            ListView_SetItemText(st->h_list, idx, 1, const_cast<wchar_t*>(loc_t.c_str()));
+            ListView_SetItemText(st->h_list, idx, 2, const_cast<wchar_t*>(mod_t.c_str()));
+            ListView_SetItemText(st->h_list, idx, 3, const_cast<wchar_t*>(par_t.c_str()));
+        }
+        st->row_flags.push_back(0x03);
+        row++;
+    }
+
+    HCURSOR old_cur = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+    Status st_res = portable_list_entries(st->phone_path, st->list_entries,
+                                          (st->lang == ActiveLang::En) ? UiLang::En : UiLang::Zh);
+    if (old_cur) SetCursor(old_cur);
+
+    if (!st_res.ok()) {
+        st->phone_had_error = true;
+    } else {
+        for (size_t i = 0; i < st->list_entries.size(); ++i) {
+            const auto& e = st->list_entries[i];
+            LVITEMW lvi{};
+            lvi.mask = LVIF_TEXT | LVIF_PARAM;
+            lvi.iItem = row + static_cast<int>(i);
+            lvi.iSubItem = 0;
+            lvi.pszText = const_cast<wchar_t*>(e.name.c_str());
+            lvi.lParam = static_cast<LPARAM>(i);
+            int idx = static_cast<int>(SendMessageW(st->h_list, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&lvi)));
+            if (idx >= 0) {
+                std::wstring sz = e.size_str;
+                std::wstring mod = e.modified_str;
+                std::wstring tp = e.type_str;
+                ListView_SetItemText(st->h_list, idx, 1, const_cast<wchar_t*>(sz.c_str()));
+                ListView_SetItemText(st->h_list, idx, 2, const_cast<wchar_t*>(mod.c_str()));
+                ListView_SetItemText(st->h_list, idx, 3, const_cast<wchar_t*>(tp.c_str()));
+            }
+            st->row_flags.push_back(e.is_dir ? 0x01 : 0x00);
+        }
+    }
+
+    bool can_up = !parent_portable_path(st->phone_path).empty() || st->phone_path.size() <= 6;
+    PortablePathParts pp = parse_portable_path(st->phone_path);
+    bool can_newdir = pp.valid && !pp.is_root && !pp.storage_name.empty();
+    EnableWindow(st->h_btn_up, can_up);
+    EnableWindow(st->h_btn_newdir, can_newdir);
+    EnableWindow(st->h_btn_ok, st->phone_tab ? (!pp.is_root && !pp.device_name.empty()) : !st->local_path.empty());
+
+    SendMessageW(st->h_list, WM_SETREDRAW, TRUE, 0);
+    resize_picker_columns(st->h_list, st->lang == ActiveLang::En, st->dpi);
+    InvalidateRect(st->h_list, nullptr, TRUE);
+    InvalidateRect(hwnd, nullptr, TRUE);
+}
+
+void refresh_picker_local_list(HWND hwnd, PickStorageState* st) {
+    if (!st || !st->h_list) return;
+    const auto& S10n = get_strings(st->lang);
+    SendMessageW(st->h_list, WM_SETREDRAW, FALSE, 0);
+    SendMessageW(st->h_list, LVM_DELETEALLITEMS, 0, 0);
+    st->list_entries.clear();
+    st->row_flags.clear();
+    st->has_parent_row = false;
+    st->parent_row_path.clear();
+
+    if (!st->local_path.empty()) {
+        set_window_text_str(st->h_path_edit, st->local_path);
+        align_picker_edit_vcenter(st->h_path_edit, st->font_ui, st->dpi);
+        std::wstring par;
+        std::wstring norm = normalize_dir_path(st->local_path);
+        if (norm.size() > 3) {
+            fs::path fp(norm);
+            std::wstring ps = fp.parent_path().wstring();
+            if (!ps.empty() && ps.size() == 2 && ps[1] == L':') ps.push_back(L'\\');
+            par = ps;
+        }
+        int row = 0;
+        if (!par.empty()) {
+            st->has_parent_row = true;
+            st->parent_row_path = par;
+            LVITEMW lvi{};
+            lvi.mask = LVIF_TEXT | LVIF_PARAM;
+            lvi.iItem = row;
+            lvi.pszText = const_cast<wchar_t*>(S10n.lv_parent_dir);
+            lvi.lParam = -1;
+            int idx = static_cast<int>(SendMessageW(st->h_list, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&lvi)));
+            if (idx >= 0) {
+                std::wstring up_t = L"<UP>";
+                std::wstring mod_t = L"";
+                std::wstring par_t = S10n.lv_parent_type;
+                ListView_SetItemText(st->h_list, idx, 1, const_cast<wchar_t*>(up_t.c_str()));
+                ListView_SetItemText(st->h_list, idx, 2, const_cast<wchar_t*>(mod_t.c_str()));
+                ListView_SetItemText(st->h_list, idx, 3, const_cast<wchar_t*>(par_t.c_str()));
+            }
+            st->row_flags.push_back(0x03);
+            row++;
+        }
+        std::vector<DirEntryInfo> all_e;
+        if (list_directory_entries(norm, all_e, false,
+                                   (st->lang == ActiveLang::En) ? UiLang::En : UiLang::Zh).ok()) {
+            for (const auto& e : all_e) {
+                if (e.is_dir) st->list_entries.push_back(e);
+            }
+        }
+        for (size_t i = 0; i < st->list_entries.size(); ++i) {
+            const auto& e = st->list_entries[i];
+            LVITEMW lvi{};
+            lvi.mask = LVIF_TEXT | LVIF_PARAM;
+            lvi.iItem = row + static_cast<int>(i);
+            lvi.pszText = const_cast<wchar_t*>(e.name.c_str());
+            lvi.lParam = static_cast<LPARAM>(i);
+            int idx = static_cast<int>(SendMessageW(st->h_list, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&lvi)));
+            if (idx >= 0) {
+                std::wstring sz = e.size_str.empty() ? L"<DIR>" : e.size_str;
+                std::wstring mod = e.modified_str;
+                std::wstring tp = e.type_str.empty() ? std::wstring(S10n.lv_folder_type) : e.type_str;
+                ListView_SetItemText(st->h_list, idx, 1, const_cast<wchar_t*>(sz.c_str()));
+                ListView_SetItemText(st->h_list, idx, 2, const_cast<wchar_t*>(mod.c_str()));
+                ListView_SetItemText(st->h_list, idx, 3, const_cast<wchar_t*>(tp.c_str()));
+            }
+            st->row_flags.push_back(0x01);
+        }
+        EnableWindow(st->h_btn_up, st->has_parent_row);
+        EnableWindow(st->h_btn_newdir, fs::is_directory(st->local_path));
+        EnableWindow(st->h_btn_ok, !st->local_path.empty());
+    } else {
+        // Show local drives
+        set_window_text_str(st->h_path_edit, S10n.tab_local_pc);
+        align_picker_edit_vcenter(st->h_path_edit, st->font_ui, st->dpi);
+        DWORD drives = GetLogicalDrives();
+        int row = 0;
+        for (int i = 0; i < 26; ++i) {
+            if ((drives & (1u << i)) == 0) continue;
+            wchar_t root[4] = { static_cast<wchar_t>(L'A' + i), L':', L'\\', L'\0' };
+            wchar_t vol[MAX_PATH + 1]{};
+            GetVolumeInformationW(root, vol, MAX_PATH, nullptr, nullptr, nullptr, nullptr, 0);
+            std::wstring label = vol[0]
+                ? (std::wstring(vol) + L" (" + std::wstring(root, 2) + L")")
+                : (std::wstring((st->lang == ActiveLang::En) ? L"Local Disk (" : L"本地磁盘 (") + std::wstring(root, 2) + L")");
+            DirEntryInfo di;
+            di.name = label;
+            di.full_path = root;
+            di.is_dir = true;
+            di.size_str = L"<DIR>";
+            di.modified_str = L"";
+            di.type_str = (st->lang == ActiveLang::En) ? L"Drive" : L"磁盘";
+            st->list_entries.push_back(di);
+
+            LVITEMW lvi{};
+            lvi.mask = LVIF_TEXT | LVIF_PARAM;
+            lvi.iItem = row;
+            lvi.pszText = const_cast<wchar_t*>(st->list_entries.back().name.c_str());
+            lvi.lParam = static_cast<LPARAM>(st->list_entries.size() - 1);
+            int idx = static_cast<int>(SendMessageW(st->h_list, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&lvi)));
+            if (idx >= 0) {
+                std::wstring sz = L"<DIR>";
+                std::wstring mod = L"";
+                std::wstring tp = st->list_entries.back().type_str;
+                ListView_SetItemText(st->h_list, idx, 1, const_cast<wchar_t*>(sz.c_str()));
+                ListView_SetItemText(st->h_list, idx, 2, const_cast<wchar_t*>(mod.c_str()));
+                ListView_SetItemText(st->h_list, idx, 3, const_cast<wchar_t*>(tp.c_str()));
+            }
+            st->row_flags.push_back(0x01);
+            row++;
+        }
+        EnableWindow(st->h_btn_up, FALSE);
+        EnableWindow(st->h_btn_newdir, FALSE);
+        EnableWindow(st->h_btn_ok, FALSE);
+    }
+
+    SendMessageW(st->h_list, WM_SETREDRAW, TRUE, 0);
+    resize_picker_columns(st->h_list, st->lang == ActiveLang::En, st->dpi);
+    InvalidateRect(st->h_list, nullptr, TRUE);
+    InvalidateRect(hwnd, nullptr, TRUE);
+}
+
+void layout_picker_tabs(PickStorageState* st) {
+    if (!st || !st->h_tab_local || !st->h_tab_phone || !st->font_ui) return;
+    const auto& S10n = get_strings(st->lang);
+    const int pad_x = st->S(16);
+    const int tab_y = st->S(12);
+    const int tab_h = st->S(26);
+    const int tab_gap = st->S(8);
+    const int lr_pad_phys = st->S(14); // 所有语言统一：左右留白严格等宽
+
+    auto measure_btn_text = [&](HWND btn, const std::wstring& text) -> int {
+        if (text.empty()) return 0;
+        HFONT use_fnt = reinterpret_cast<HFONT>(SendMessageW(btn, WM_GETFONT, 0, 0));
+        if (!use_fnt) use_fnt = st->font_ui;
+
+        HDC hdc = GetDC(btn);
+        bool release_hwnd_dc = (hdc != nullptr);
+        if (!hdc) {
+            hdc = CreateCompatibleDC(nullptr);
+            release_hwnd_dc = false;
+        }
+        int measured = 0;
+        if (hdc) {
+            HGDIOBJ old = SelectObject(hdc, use_fnt);
+            SetBkMode(hdc, TRANSPARENT);
+            RECT rc{0, 0, 0, 0};
+            DrawTextW(hdc, text.c_str(), -1, &rc, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            int dt_w = static_cast<int>(rc.right - rc.left);
+            SIZE sz{};
+            if (GetTextExtentPoint32W(hdc, text.c_str(), static_cast<int>(text.size()), &sz)) {
+                measured = std::max(dt_w, static_cast<int>(sz.cx));
+            } else {
+                measured = dt_w;
+            }
+            if (old) SelectObject(hdc, old);
+            if (release_hwnd_dc) ReleaseDC(btn, hdc);
+            else DeleteDC(hdc);
+        }
+        // 保底估算，确保任何情况下绝不遮挡字符
+        int min_safe = static_cast<int>(text.size()) * st->S(st->lang == ActiveLang::Zh ? 13 : 9);
+        return std::max(measured, min_safe);
+    };
+
+    const int w_local = std::max(st->S(64), measure_btn_text(st->h_tab_local, S10n.tab_local_pc) + lr_pad_phys * 2);
+    const int w_phone = std::max(st->S(64), measure_btn_text(st->h_tab_phone, S10n.btn_phone_storage) + lr_pad_phys * 2);
+
+    MoveWindow(st->h_tab_local, pad_x, tab_y, w_local, tab_h, TRUE);
+    MoveWindow(st->h_tab_phone, pad_x + w_local + tab_gap, tab_y, w_phone, tab_h, TRUE);
+    InvalidateRect(st->h_tab_local, nullptr, TRUE);
+    InvalidateRect(st->h_tab_phone, nullptr, TRUE);
+    st->tabs_sized = true;
+}
+
+void sync_picker_mode(HWND hwnd, PickStorageState* st) {
+    if (!st) return;
+    st->hover_tip.cancel_and_hide();
+    InvalidateRect(st->h_tab_local, nullptr, TRUE);
+    InvalidateRect(st->h_tab_phone, nullptr, TRUE);
+    if (st->phone_tab) {
+        refresh_picker_phone_list(hwnd, st);
+    } else {
+        refresh_picker_local_list(hwnd, st);
+    }
+}
+
+LRESULT CALLBACK PickStorageWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    PickStorageState* st = reinterpret_cast<PickStorageState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    switch (msg) {
+        case WM_NCCREATE: {
+            auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+            st = static_cast<PickStorageState*>(cs->lpCreateParams);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        }
+        case WM_CREATE: {
+            if (!st) return -1;
+            st->hinst = GetModuleHandleW(nullptr);
+            st->dpi = st->passed_dpi ? st->passed_dpi : GetDpiForWindow(hwnd);
+            if (!st->dpi) st->dpi = 96;
+            st->icon_app = LoadIconW(st->hinst, MAKEINTRESOURCEW(101));
+            st->font_ui = CreateFontW(-st->S(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                      CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+            st->br_bg = CreateSolidBrush(Palette::Bg);
+            st->hover_tip.create(st->hinst, st->font_ui, st->dpi);
+
+            const auto& S10n = get_strings(st->lang);
+            const bool is_en = (st->lang == ActiveLang::En);
+            const int W = is_en ? 548 : 516;
+            const int pad = 16;
+            const int list_w = W - 2 * pad;
+
+            auto mk_text_btn = [&](const wchar_t* txt, int x, int y, int w, int h, int id, DWORD extra = 0) -> HWND {
+                st->btn_states[id].style = (id == ID_SP_BTN_OK) ? FlatBtnStyle::Primary : FlatBtnStyle::Secondary;
+                st->btn_states[id].icon = IconKind::None;
+                st->btn_tooltips[id].clear();
+                HWND b = CreateWindowExW(0, L"BUTTON", txt,
+                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | extra,
+                                         st->S(x), st->S(y), st->S(w), st->S(h),
+                                         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                                         st->hinst, nullptr);
+                SendMessageW(b, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_ui), TRUE);
+                if (b) SetWindowSubclass(b, &PickerBtnSubclassProc, static_cast<UINT_PTR>(id), reinterpret_cast<DWORD_PTR>(st));
+                return b;
+            };
+
+            auto mk_icon_btn = [&](IconKind icon, const wchar_t* tip, int x, int y, int sz, int id, bool highlight_accent = false) -> HWND {
+                st->btn_states[id].style = FlatBtnStyle::Ghost;
+                st->btn_states[id].icon = icon;
+                st->btn_states[id].active = highlight_accent;
+                st->btn_tooltips[id] = tip ? tip : L"";
+                HWND b = CreateWindowExW(0, L"BUTTON", tip ? tip : L"",
+                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                                         st->S(x), st->S(y), st->S(sz), st->S(sz),
+                                         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                                         st->hinst, nullptr);
+                SendMessageW(b, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_ui), TRUE);
+                if (b) SetWindowSubclass(b, &PickerBtnSubclassProc, static_cast<UINT_PTR>(id), reinterpret_cast<DWORD_PTR>(st));
+                return b;
+            };
+
+            // 1. Tabs: 所有语言统一按左右留白等宽渲染，选中仅变色不变字体/字号
+            const int tab_y = st->S(12);
+            const int tab_h = st->S(26);
+            const int tab_gap = st->S(8);
+            auto mk_text_btn_phys = [&](const wchar_t* txt, int x_px, int y_px, int w_px, int h_px, int id) -> HWND {
+                st->btn_states[id].style = FlatBtnStyle::Secondary;
+                st->btn_states[id].icon = IconKind::None;
+                st->btn_tooltips[id].clear();
+                HWND b = CreateWindowExW(0, L"BUTTON", txt,
+                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                                         x_px, y_px, w_px, h_px,
+                                         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
+                                         st->hinst, nullptr);
+                SendMessageW(b, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_ui), TRUE);
+                if (b) SetWindowSubclass(b, &PickerBtnSubclassProc, static_cast<UINT_PTR>(id), reinterpret_cast<DWORD_PTR>(st));
+                return b;
+            };
+            st->h_tab_local = mk_text_btn_phys(S10n.tab_local_pc,      st->S(pad),                       tab_y, st->S(80), tab_h, ID_SP_TAB_LOCAL);
+            st->h_tab_phone = mk_text_btn_phys(S10n.btn_phone_storage, st->S(pad) + st->S(80) + tab_gap, tab_y, st->S(80), tab_h, ID_SP_TAB_PHONE);
+            layout_picker_tabs(st);
+
+            // 2. Path Edit + 4 equal square icon buttons matching main window (Browse / New Folder / Up / Refresh) with hover tooltips
+            const int sq = 26;
+            const int igap = 4;
+            const int icon_group_w = 4 * sq + 3 * igap; // 116
+            const int path_y = 46;
+            const int path_w = list_w - icon_group_w - 6;
+
+            st->h_path_edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
+                                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+                                              st->S(pad), st->S(path_y), st->S(path_w), st->S(sq),
+                                              hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_SP_PATH_EDIT)),
+                                              st->hinst, nullptr);
+            SendMessageW(st->h_path_edit, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_ui), TRUE);
+            SetWindowTheme(st->h_path_edit, L"", L"");
+            align_picker_edit_vcenter(st->h_path_edit, st->font_ui, st->dpi);
+
+            int bx = pad + path_w + 6;
+            st->h_btn_browse  = mk_icon_btn(IconKind::BrowseFolder, S10n.tip_browse_folder, bx, path_y, sq, ID_SP_BTN_BROWSE, true); bx += sq + igap;
+            st->h_btn_newdir  = mk_icon_btn(IconKind::NewFolder,    S10n.tip_new_folder,   bx, path_y, sq, ID_SP_BTN_NEWDIR, false); bx += sq + igap;
+            st->h_btn_up      = mk_icon_btn(IconKind::ArrowUp,      S10n.tip_go_up,        bx, path_y, sq, ID_SP_BTN_UP,     false); bx += sq + igap;
+            st->h_btn_refresh = mk_icon_btn(IconKind::Refresh,      S10n.tip_refresh,      bx, path_y, sq, ID_SP_BTN_REFRESH, false);
+
+            // 3. ListView (4 columns matching main window: 名称 | 大小 | 修改时间 | 类型)
+            st->h_list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
+                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SHOWSELALWAYS,
+                                         st->S(pad), st->S(80), st->S(list_w), st->S(242),
+                                         hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_SP_LIST)),
+                                         st->hinst, nullptr);
+            SendMessageW(st->h_list, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_ui), TRUE);
+            SetWindowTheme(st->h_list, L"", L"");
+            SendMessageW(st->h_list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0,
+                         static_cast<LPARAM>(LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_GRIDLINES));
+            SendMessageW(st->h_list, LVM_SETBKCOLOR, 0, static_cast<LPARAM>(Palette::Bg));
+            SendMessageW(st->h_list, LVM_SETTEXTBKCOLOR, 0, static_cast<LPARAM>(Palette::Bg));
+            SendMessageW(st->h_list, LVM_SETTEXTCOLOR, 0, static_cast<LPARAM>(Palette::Text));
+
+            LVCOLUMNW col{};
+            col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
+            col.fmt = LVCFMT_LEFT;
+            col.pszText = const_cast<wchar_t*>(S10n.col_name);
+            col.cx = st->S(is_en ? 180 : 166);
+            SendMessageW(st->h_list, LVM_INSERTCOLUMNW, 0, reinterpret_cast<LPARAM>(&col));
+            col.pszText = const_cast<wchar_t*>(S10n.col_size);
+            col.cx = st->S(is_en ? 70 : 66);
+            SendMessageW(st->h_list, LVM_INSERTCOLUMNW, 1, reinterpret_cast<LPARAM>(&col));
+            col.pszText = const_cast<wchar_t*>(S10n.col_modified);
+            col.cx = st->S(is_en ? 140 : 122);
+            SendMessageW(st->h_list, LVM_INSERTCOLUMNW, 2, reinterpret_cast<LPARAM>(&col));
+            col.pszText = const_cast<wchar_t*>(S10n.col_type);
+            col.cx = st->S(is_en ? 74 : 72);
+            SendMessageW(st->h_list, LVM_INSERTCOLUMNW, 3, reinterpret_cast<LPARAM>(&col));
+
+            if (HWND hdr = reinterpret_cast<HWND>(SendMessageW(st->h_list, LVM_GETHEADER, 0, 0))) {
+                SendMessageW(hdr, WM_SETFONT, reinterpret_cast<WPARAM>(st->font_ui), TRUE);
+                SetWindowTheme(hdr, L"", L"");
+                SetWindowSubclass(hdr, &PickerHeaderSubclassProc, 0, reinterpret_cast<DWORD_PTR>(st));
+            }
+
+            // 4. Compact bottom bar below divider (divider y=332..333, client bottom y=375 -> 42px bar; 28px buttons centered at y=340)
+            const int ok_w  = is_en ? 82 : 76;
+            const int can_w = is_en ? 88 : 76;
+            const int btn_y = 340;
+            const int btn_h = 28;
+            st->h_btn_cancel = mk_text_btn(S10n.btn_cancel, pad + list_w - ok_w - 8 - can_w, btn_y, can_w, btn_h, ID_SP_BTN_CANCEL);
+            st->h_btn_ok     = mk_text_btn(S10n.btn_ok,     pad + list_w - ok_w,              btn_y, ok_w,  btn_h, ID_SP_BTN_OK, BS_DEFPUSHBUTTON);
+
+            sync_picker_mode(hwnd, st);
+            SetFocus(st->h_list);
+            return 0;
+        }
+        case WM_SHOWWINDOW:
+            if (st && wp == TRUE && !st->tabs_sized) {
+                layout_picker_tabs(st);
+            }
+            break;
+        case WM_ACTIVATE:
+            if (st && LOWORD(wp) == WA_INACTIVE) {
+                st->hover_tip.cancel_and_hide();
+            }
+            break;
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps{};
+            HDC hdc = BeginPaint(hwnd, &ps);
+            RECT rc{};
+            GetClientRect(hwnd, &rc);
+            FillRectColor(hdc, rc, Palette::Bg);
+            if (st) {
+                RECT div{0, st->S(332), rc.right, st->S(333)};
+                FillRectColor(hdc, div, Palette::Divider);
+            }
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_CTLCOLOREDIT: {
+            if (st && st->br_bg) {
+                HDC hdc = reinterpret_cast<HDC>(wp);
+                SetTextColor(hdc, Palette::Text);
+                SetBkColor(hdc, Palette::Bg);
+                return reinterpret_cast<LRESULT>(st->br_bg);
+            }
+            break;
+        }
+        case WM_MEASUREITEM: {
+            auto* mis = reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+            if (mis && mis->CtlType == ODT_BUTTON && st) {
+                if (mis->CtlID == ID_SP_TAB_LOCAL || mis->CtlID == ID_SP_TAB_PHONE) {
+                    mis->itemHeight = st->S(26);
+                } else if (mis->CtlID == ID_SP_BTN_BROWSE || mis->CtlID == ID_SP_BTN_NEWDIR ||
+                           mis->CtlID == ID_SP_BTN_UP || mis->CtlID == ID_SP_BTN_REFRESH) {
+                    mis->itemHeight = st->S(26);
+                } else {
+                    mis->itemHeight = st->S(28);
+                }
+            }
+            return TRUE;
+        }
+        case WM_DRAWITEM: {
+            auto* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+            if (dis && dis->CtlType == ODT_BUTTON && st) {
+                int id = static_cast<int>(dis->CtlID);
+                if (id == ID_SP_TAB_LOCAL || id == ID_SP_TAB_PHONE) {
+                    bool active = (id == ID_SP_TAB_LOCAL) ? !st->phone_tab : st->phone_tab;
+                    bool hov = st->btn_states[id].hovered && IsWindowEnabled(dis->hwndItem);
+                    wchar_t label[128]{};
+                    GetWindowTextW(dis->hwndItem, label, 128);
+                    COLORREF bg = active ? Palette::BlueSoft : (hov ? Palette::SurfaceHover : Palette::Bg);
+                    COLORREF border = active ? Palette::Blue : (hov ? Palette::BlueBorder : Palette::Border);
+                    COLORREF fg = active ? Palette::Blue : (hov ? Palette::Blue : Palette::Text);
+                    FillRectColor(dis->hDC, dis->rcItem, bg);
+                    DrawBorderRect(dis->hDC, dis->rcItem, border, 1);
+                    if (active) {
+                        RECT bar{dis->rcItem.left + 1, dis->rcItem.bottom - 2, dis->rcItem.right - 1, dis->rcItem.bottom};
+                        FillRectColor(dis->hDC, bar, Palette::Blue);
+                    }
+                    SetBkMode(dis->hDC, TRANSPARENT);
+                    SetTextColor(dis->hDC, fg);
+                    // Font & size ALWAYS identical regardless of active state (color change only)
+                    HGDIOBJ old = SelectObject(dis->hDC, st->font_ui);
+                    DrawTextW(dis->hDC, label, -1, &dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                    if (old) SelectObject(dis->hDC, old);
+                    return TRUE;
+                }
+                if (id == ID_SP_BTN_BROWSE || id == ID_SP_BTN_NEWDIR || id == ID_SP_BTN_UP || id == ID_SP_BTN_REFRESH) {
+                    draw_icon_button(*dis, st->btn_states[id], st->dpi);
+                    return TRUE;
+                }
+                draw_flat_button(*dis, st->btn_states[id], st->font_ui);
+                return TRUE;
+            }
+            break;
+        }
+        case WM_NOTIFY: {
+            auto* nmhdr = reinterpret_cast<LPNMHDR>(lp);
+            if (nmhdr && nmhdr->hwndFrom == st->h_list) {
+                if (nmhdr->code == NM_CUSTOMDRAW) {
+                    auto* cd = reinterpret_cast<LPNMLVCUSTOMDRAW>(lp);
+                    if (cd->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
+                    if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
+                        size_t row = static_cast<size_t>(cd->nmcd.dwItemSpec);
+                        bool selected = (ListView_GetItemState(st->h_list, static_cast<int>(row), LVIS_SELECTED) & LVIS_SELECTED) != 0;
+                        uint8_t fl = (row < st->row_flags.size()) ? st->row_flags[row] : 0;
+                        bool is_par = (fl & 0x02) != 0;
+                        bool is_dir = (fl & 0x01) != 0;
+                        if (selected) {
+                            cd->clrTextBk = Palette::BlueSoft;
+                            cd->clrText = Palette::Dark;
+                        } else if (is_par) {
+                            cd->clrTextBk = Palette::Surface;
+                            cd->clrText = Palette::Muted;
+                        } else if (is_dir) {
+                            cd->clrTextBk = Palette::Bg;
+                            cd->clrText = Palette::Dark;
+                        } else {
+                            cd->clrTextBk = Palette::Bg;
+                            cd->clrText = Palette::Text;
+                        }
+                        return CDRF_NEWFONT;
+                    }
+                }
+                if (nmhdr->code == NM_DBLCLK) {
+                    auto* nmlv = reinterpret_cast<LPNMITEMACTIVATE>(lp);
+                    if (nmlv && nmlv->iItem >= 0) {
+                        LVITEMW lvi{};
+                        lvi.mask = LVIF_PARAM;
+                        lvi.iItem = nmlv->iItem;
+                        if (ListView_GetItem(st->h_list, &lvi)) {
+                            if (lvi.lParam == -1 && st->has_parent_row) {
+                                if (st->phone_tab) {
+                                    if (st->parent_row_path.empty()) {
+                                        st->phone_tab = false;
+                                        sync_picker_mode(hwnd, st);
+                                    } else {
+                                        st->phone_path = st->parent_row_path;
+                                        refresh_picker_phone_list(hwnd, st);
+                                    }
+                                } else {
+                                    st->local_path = st->parent_row_path;
+                                    refresh_picker_local_list(hwnd, st);
+                                }
+                                return 0;
+                            }
+                            size_t idx = static_cast<size_t>(lvi.lParam);
+                            if (idx < st->list_entries.size() && st->list_entries[idx].is_dir) {
+                                std::wstring next_p = st->list_entries[idx].full_path;
+                                if (st->phone_tab) {
+                                    st->phone_path = next_p;
+                                    refresh_picker_phone_list(hwnd, st);
+                                } else {
+                                    st->local_path = next_p;
+                                    refresh_picker_local_list(hwnd, st);
+                                }
+                            }
+                        }
+                    }
+                    return 0;
+                }
+            }
+            break;
+        }
+        case WM_COMMAND: {
+            if (!st) break;
+            const int id = LOWORD(wp);
+            const auto& S10n = get_strings(st->lang);
+            st->hover_tip.cancel_and_hide();
+
+            if (id == ID_SP_TAB_LOCAL) {
+                st->phone_tab = false;
+                sync_picker_mode(hwnd, st);
+                return 0;
+            }
+            if (id == ID_SP_TAB_PHONE) {
+                st->phone_tab = true;
+                sync_picker_mode(hwnd, st);
+                return 0;
+            }
+            if (id == ID_SP_BTN_BROWSE) {
+                std::wstring init_dir = st->phone_tab ? L"" : st->local_path;
+                std::wstring picked = pick_folder_dialog(hwnd, st->title.c_str(), init_dir);
+                if (!picked.empty()) {
+                    st->selected_dir = picked;
+                    st->accepted = true;
+                    DestroyWindow(hwnd);
+                }
+                return 0;
+            }
+            if (id == ID_SP_BTN_UP) {
+                if (st->phone_tab) {
+                    if (st->phone_path.size() <= 6) {
+                        st->phone_tab = false;
+                        sync_picker_mode(hwnd, st);
+                    } else {
+                        std::wstring par = parent_portable_path(st->phone_path);
+                        if (!par.empty()) {
+                            st->phone_path = par;
+                            refresh_picker_phone_list(hwnd, st);
+                        }
+                    }
+                } else {
+                    if (st->has_parent_row) {
+                        st->local_path = st->parent_row_path;
+                        refresh_picker_local_list(hwnd, st);
+                    }
+                }
+                return 0;
+            }
+            if (id == ID_SP_BTN_NEWDIR) {
+                if (st->phone_tab) {
+                    std::wstring name;
+                    if (show_flat_input_dialog(hwnd, st->dpi, S10n.dlg_new_folder_title,
+                                               S10n.dlg_new_folder_prompt, name, st->lang)) {
+                        name = trim_ws(name);
+                        if (name.empty() || name.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos) {
+                            show_flat_message_dialog(hwnd, st->dpi, S10n.dlg_err_title, S10n.status_new_folder_fail,
+                                                     DialogAccent::Error, st->lang);
+                        } else {
+                            std::wstring new_p = join_portable_path(st->phone_path, name);
+                            std::wstring err;
+                            if (portable_create_directory(new_p, &err)) {
+                                refresh_picker_phone_list(hwnd, st);
+                            } else {
+                                show_flat_message_dialog(hwnd, st->dpi, S10n.dlg_err_title,
+                                                         err.empty() ? std::wstring(S10n.status_new_folder_fail) : err,
+                                                         DialogAccent::Error, st->lang);
+                            }
+                        }
+                    }
+                } else if (!st->local_path.empty() && fs::is_directory(st->local_path)) {
+                    std::wstring name;
+                    if (show_flat_input_dialog(hwnd, st->dpi, S10n.dlg_new_folder_title,
+                                               S10n.dlg_new_folder_prompt, name, st->lang)) {
+                        name = trim_ws(name);
+                        if (!name.empty() && name.find_first_of(L"\\/:*?\"<>|") == std::wstring::npos) {
+                            std::error_code ec;
+                            fs::create_directory(fs::path(st->local_path) / name, ec);
+                            refresh_picker_local_list(hwnd, st);
+                        }
+                    }
+                }
+                return 0;
+            }
+            if (id == ID_SP_BTN_REFRESH) {
+                if (st->phone_tab) {
+                    invalidate_portable_device_cache();
+                    refresh_picker_phone_list(hwnd, st);
+                } else {
+                    refresh_picker_local_list(hwnd, st);
+                }
+                return 0;
+            }
+            if (id == ID_SP_BTN_CANCEL) {
+                st->accepted = false;
+                DestroyWindow(hwnd);
+                return 0;
+            }
+            if (id == ID_SP_BTN_OK) {
+                if (st->phone_tab) {
+                    std::wstring chosen = st->phone_path;
+                    int sel = ListView_GetNextItem(st->h_list, -1, LVNI_SELECTED);
+                    if (sel >= 0) {
+                        LVITEMW lvi{};
+                        lvi.mask = LVIF_PARAM;
+                        lvi.iItem = sel;
+                        if (ListView_GetItem(st->h_list, &lvi) && lvi.lParam >= 0) {
+                            size_t idx = static_cast<size_t>(lvi.lParam);
+                            if (idx < st->list_entries.size() && st->list_entries[idx].is_dir) {
+                                chosen = st->list_entries[idx].full_path;
+                            }
+                        }
+                    }
+                    PortablePathParts pp = parse_portable_path(chosen);
+                    if (!pp.valid || pp.is_root || pp.device_name.empty()) {
+                        show_flat_message_dialog(hwnd, st->dpi, S10n.dlg_warn_title, S10n.msg_no_phone_connected,
+                                                 DialogAccent::Warning, st->lang);
+                        return 0;
+                    }
+                    st->selected_dir = chosen;
+                    st->accepted = true;
+                    DestroyWindow(hwnd);
+                } else {
+                    std::wstring chosen = st->local_path;
+                    int sel = ListView_GetNextItem(st->h_list, -1, LVNI_SELECTED);
+                    if (sel >= 0) {
+                        LVITEMW lvi{};
+                        lvi.mask = LVIF_PARAM;
+                        lvi.iItem = sel;
+                        if (ListView_GetItem(st->h_list, &lvi) && lvi.lParam >= 0) {
+                            size_t idx = static_cast<size_t>(lvi.lParam);
+                            if (idx < st->list_entries.size() && st->list_entries[idx].is_dir) {
+                                chosen = st->list_entries[idx].full_path;
+                            }
+                        }
+                    }
+                    if (!chosen.empty()) {
+                        st->selected_dir = chosen;
+                        st->accepted = true;
+                        DestroyWindow(hwnd);
+                    }
+                }
+                return 0;
+            }
+            break;
+        }
+        case WM_KEYDOWN: {
+            if (!st) break;
+            if (wp == VK_RETURN && GetFocus() == st->h_path_edit) {
+                std::wstring p = trim_ws(get_window_text_str(st->h_path_edit));
+                if (st->phone_tab) {
+                    if (is_portable_path(p)) {
+                        st->phone_path = normalize_portable_path(p);
+                        refresh_picker_phone_list(hwnd, st);
+                    }
+                } else if (!p.empty()) {
+                    std::error_code ec;
+                    if (fs::is_directory(p, ec)) {
+                        st->local_path = normalize_dir_path(p);
+                        refresh_picker_local_list(hwnd, st);
+                    }
+                }
+                return 0;
+            }
+            if (wp == VK_ESCAPE) {
+                st->accepted = false;
+                DestroyWindow(hwnd);
+                return 0;
+            }
+            break;
+        }
+        case WM_CLOSE:
+            if (st) { st->accepted = false; DestroyWindow(hwnd); }
+            return 0;
+        case WM_DESTROY:
+            if (st) {
+                st->done = true;
+                st->hover_tip.destroy();
+                if (st->font_ui) DeleteObject(st->font_ui);
+                if (st->br_bg) DeleteObject(st->br_bg);
+            }
+            return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+} // namespace
+
+bool pick_storage_folder_dialog(HWND owner, UINT dpi, const std::wstring& title,
+                                const std::wstring& initial_dir,
+                                bool start_on_phone_tab,
+                                std::wstring& out_selected_dir,
+                                ActiveLang lang) {
+    ensure_com_initialized();
+    init_portable_devices();
+    HINSTANCE hinst = GetModuleHandleW(nullptr);
+    const wchar_t* cls = L"FileGatherStoragePickerDlgClass";
+    static bool registered = false;
+    if (!registered) {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = &PickStorageWndProc;
+        wc.hInstance = hinst;
+        wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(101));
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = nullptr;
+        wc.lpszClassName = cls;
+        RegisterClassExW(&wc);
+        registered = true;
+    }
+
+    PickStorageState st;
+    st.dpi = dpi ? dpi : 96;
+    st.passed_dpi = st.dpi;
+    st.title = title;
+    st.lang = lang;
+    st.initial_dir = initial_dir;
+    if (is_portable_path(initial_dir)) {
+        st.phone_path = normalize_portable_path(initial_dir);
+        st.phone_tab = true;
+    } else if (!initial_dir.empty() && fs::is_directory(initial_dir)) {
+        st.local_path = normalize_dir_path(initial_dir);
+        st.phone_tab = start_on_phone_tab;
+    } else {
+        st.phone_tab = start_on_phone_tab;
+    }
+
+    const bool is_en_dlg = (lang == ActiveLang::En);
+    RECT win_rc{0, 0, st.S(is_en_dlg ? 548 : 516), st.S(375)};
+    const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
+    AdjustWindowRectEx(&win_rc, style, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);
+    int w = win_rc.right - win_rc.left;
+    int h = win_rc.bottom - win_rc.top;
+
+    RECT orc{};
+    if (owner && GetWindowRect(owner, &orc)) {
+        win_rc.left = orc.left + ((orc.right - orc.left) - w) / 2;
+        win_rc.top = orc.top + ((orc.bottom - orc.top) - h) / 2;
+    } else {
+        RECT wa{};
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        win_rc.left = wa.left + ((wa.right - wa.left) - w) / 2;
+        win_rc.top = wa.top + ((wa.bottom - wa.top) - h) / 2;
+    }
+
+    if (owner) EnableWindow(owner, FALSE);
+    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_TOPMOST, cls,
+                               title.c_str(), style,
+                               win_rc.left, win_rc.top, w, h, owner, nullptr, hinst, &st);
+    if (dlg) {
+        ShowWindow(dlg, SW_SHOWNORMAL);
+        UpdateWindow(dlg);
+        MSG msg{};
+        while (!st.done && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+            if (!IsDialogMessageW(dlg, &msg)) {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    }
+    if (owner) {
+        EnableWindow(owner, TRUE);
+        SetForegroundWindow(owner);
+    }
+    if (st.accepted && !st.selected_dir.empty()) {
+        out_selected_dir = st.selected_dir;
         return true;
     }
     return false;

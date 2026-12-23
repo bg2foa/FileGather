@@ -42,7 +42,13 @@ void ensure_com_initialized();
 
 std::wstring pick_folder_dialog(HWND owner, const wchar_t* title,
                                 const std::wstring& initial_dir = L"");
+bool pick_storage_folder_dialog(HWND owner, UINT dpi, const std::wstring& title,
+                                const std::wstring& initial_dir,
+                                bool start_on_phone_tab,
+                                std::wstring& out_selected_dir,
+                                ActiveLang lang);
 void open_folder_in_explorer(const std::wstring& path);
+bool open_any_path_in_explorer(HWND owner, const std::wstring& path);
 
 std::wstring get_window_text_str(HWND hwnd);
 void set_window_text_str(HWND hwnd, const std::wstring& text);

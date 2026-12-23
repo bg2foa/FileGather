@@ -1,4 +1,5 @@
 #include "../src/core/gather.hpp"
+#include "../src/core/portable_device.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -188,6 +189,53 @@ void test_duplicate_policies_and_skip_same_size(const fs::path& root) {
     check(read_text_file(dst / L"f.txt") == "new_longer_content", "overwrite updated content");
 }
 
+void test_portable_path_and_device_apis() {
+    check(is_portable_path(L"mtp://"), "is_portable_path root");
+    check(is_portable_path(L"  MTP://Xiaomi 15 Pro/内部共享存储空间/DCIM  "), "is_portable_path case-insensitive");
+    check(!is_portable_path(L"C:\\Photos"), "is_portable_path rejects local path");
+
+    std::wstring norm = normalize_portable_path(L"mtp://Xiaomi 15 Pro\\内部共享存储空间//DCIM/Camera/");
+    check(norm == L"mtp://Xiaomi 15 Pro/内部共享存储空间/DCIM/Camera", "normalize_portable_path cleans slashes");
+
+    PortablePathParts p0 = parse_portable_path(L"mtp://");
+    check(p0.valid && p0.is_root, "parse_portable_path root");
+
+    PortablePathParts p1 = parse_portable_path(norm);
+    check(p1.valid && !p1.is_root && p1.device_name == L"Xiaomi 15 Pro" &&
+          p1.storage_name == L"内部共享存储空间" &&
+          p1.sub_segments.size() == 2 && p1.sub_segments[0] == L"DCIM" && p1.sub_segments[1] == L"Camera",
+          "parse_portable_path full hierarchy");
+
+    check(parent_portable_path(norm) == L"mtp://Xiaomi 15 Pro/内部共享存储空间/DCIM", "parent_portable_path folder");
+    check(parent_portable_path(L"mtp://Xiaomi 15 Pro") == L"mtp://", "parent_portable_path device root");
+    check(parent_portable_path(L"mtp://").empty(), "parent_portable_path root returns empty");
+    check(join_portable_path(L"mtp://Xiaomi 15 Pro", L"内部共享存储空间") == L"mtp://Xiaomi 15 Pro/内部共享存储空间",
+          "join_portable_path joins cleanly");
+
+    check(is_same_or_sub_portable_path(L"mtp://Xiaomi 15 Pro/内部共享存储空间/DCIM/Camera",
+                                       L"mtp://Xiaomi 15 Pro/内部共享存储空间/DCIM"),
+          "is_same_or_sub_portable_path true for child");
+    check(!is_same_or_sub_portable_path(L"mtp://Xiaomi 15 Pro/内部共享存储空间/Pictures",
+                                        L"mtp://Xiaomi 15 Pro/内部共享存储空间/DCIM"),
+          "is_same_or_sub_portable_path false for sibling");
+
+    // Device discovery must not crash even when no phone is plugged in
+    init_portable_devices();
+    auto devs = list_portable_devices(true);
+    auto mtp_devs = list_portable_devices(false);
+    check(devs.size() >= mtp_devs.size(), "list_portable_devices runs safely");
+    std::vector<DirEntryInfo> root_entries;
+    Status root_st = portable_list_entries(L"mtp://", root_entries, UiLang::Zh);
+    check(root_st.ok(), "portable_list_entries(mtp://) returns OK");
+    check(root_entries.size() == mtp_devs.size(), "portable root lists exactly connected MTP devices");
+
+    std::vector<DirEntryInfo> missing_entries;
+    Status miss_st = portable_list_entries(L"mtp://NonExistentPhone_9999/Storage", missing_entries, UiLang::Zh);
+    check(!miss_st.ok(), "portable_list_entries returns error for disconnected phone");
+
+    shutdown_portable_devices();
+}
+
 } // namespace
 
 int main() {
@@ -203,6 +251,7 @@ int main() {
     test_gather_same_source_and_target(root);
     test_target_inside_source_no_infinite_loop(root);
     test_duplicate_policies_and_skip_same_size(root);
+    test_portable_path_and_device_apis();
 
     fs::remove_all(root, ec);
     std::cout << "Core tests: " << g_passed << " passed, " << g_failed << " failed.\n";

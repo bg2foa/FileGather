@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/bg2foa/FileGather/releases)
+[![Version](https://img.shields.io/badge/version-0.1.1-blue.svg)](https://github.com/bg2foa/FileGather/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20x86-lightgrey.svg)](#)
 [![Language](https://img.shields.io/badge/language-C%2B%2B17-00599C.svg)](#)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
@@ -13,6 +13,7 @@
 
 ## Key Features
 
+- **USB Phone Storage Support (MTP / WPD)**: When a phone is connected to Windows via USB (Android MTP File Transfer mode, iPhone portable storage, or USB Mass Storage), both the left **Source Folder** pane and right **Target Folder** pane can select, browse, create folders in, and transfer files to or from phone storage (`mtp://<PhoneName>/<StorageName>/...`). Supports live USB device arrival/removal detection as well as direct `mtp://` paths in CLI commands.
 - **Same-Type File Gathering**: Collect files matching selected categories or custom extensions from a source folder (recursively including subfolders, or current folder only) into a target folder via **Move** or **Copy** (source and target folders may be the same).
 - **Unified File Type and Extension Rules**: Checkbox-based predefined categories (Images, Videos, Audio, Documents, Archives, Installers, Code and Config, All Files) with fixed definitions, plus an optional **Other** checkbox and strictly validated extension input (letters, digits, `.`, and English commas `,`).
 - **Safe Conflict Handling and Organization**:
@@ -37,7 +38,7 @@ FileGather/
 ├── .gitignore                    # Git ignore rules
 ├── src/
 │   ├── main.cpp                  # Entry point (GUI / CLI / installer hook)
-│   ├── core/                     # Core gathering and directory scanning engine (types / gather)
+│   ├── core/                     # Core gathering, directory scanning, and phone storage engine (types / gather / portable_device)
 │   ├── gui/                      # Minimalist flat Win32 GUI (app / dialogs / icons / i18n / theme)
 │   ├── cli/                      # CLI subcommands (gather / scan / --json)
 │   ├── shell/                    # Installed edition context menu and install detection

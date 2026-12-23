@@ -27,7 +27,7 @@ $LlvmReadobj = "$LlvmBin\llvm-readobj.exe"
 $TmpBuild = Join-Path $env:TEMP ("FileGatherBuild_" + $PID)
 New-Item -ItemType Directory -Force -Path $TmpBuild, "build\x64", "build\x86" | Out-Null
 
-$CoreSrcs = @("src\core\gather.cpp")
+$CoreSrcs = @("src\core\gather.cpp", "src\core\portable_device.cpp")
 $AppSrcsCommon = @(
     "src\main.cpp",
     "src\cli\cli.cpp",
@@ -40,12 +40,13 @@ $AppSrcsCommon = @(
 
 $CommonDefs  = @("-DUNICODE", "-D_UNICODE", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-D_WIN32_WINNT=0x0A00")
 $CommonFlags = @("-std=c++17", "-O2", "-flto", "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra")
+$CoreLibs    = @("-lshell32", "-lole32", "-loleaut32", "-luuid")
 
 try {
     # 1. Build & run core unit + E2E test suite
     if (-not $SkipTests) {
         Write-Host "[1/4] Building & running core unit + E2E test suite..." -ForegroundColor Cyan
-        & $ClangX64 -std=c++17 -O2 -Wall -Wextra @CommonDefs -Isrc tests\test_core.cpp src\core\gather.cpp -o "$TmpBuild\test_core.exe" -static
+        & $ClangX64 -std=c++17 -O2 -Wall -Wextra @CommonDefs -Isrc tests\test_core.cpp @CoreSrcs -o "$TmpBuild\test_core.exe" -static @CoreLibs
         if ($LASTEXITCODE -ne 0) { throw "Test build failed." }
         & "$TmpBuild\test_core.exe"
         if ($LASTEXITCODE -ne 0) { throw "Unit tests failed." }
@@ -56,7 +57,7 @@ try {
     & $ClangX64 -std=c++17 -O2 src\tools\pack_payload.cpp -o "$TmpBuild\pack_payload.exe" -static
     if ($LASTEXITCODE -ne 0) { throw "pack_payload build failed." }
 
-    # 3. Build x64 & x86 Portable + Installer artifacts into version\0.1.0
+    # 3. Build x64 & x86 Portable + Installer artifacts into version\0.1.1
     function Build-Arch {
         param(
             [string]$Arch,
@@ -80,7 +81,7 @@ try {
 
         & $Cxx @CommonFlags @CommonDefs -DFG_PORTABLE -Isrc @AppSrcsCommon "$ArchTmp\fg_portable_res.o" `
             -o "$OutDir\$PortableExe" -municode -mwindows -static -s "-Wl,--gc-sections" `
-            -lshell32 -lole32 -luuid -lcomctl32 -luxtheme -lgdiplus -lgdi32 -lcomdlg32
+            @CoreLibs -lcomctl32 -luxtheme -lgdiplus -lgdi32 -lcomdlg32
         if ($LASTEXITCODE -ne 0) { throw "$Arch $PortableExe build failed." }
 
         # B. Installed application executable (embedded inside Setup): FileGather.exe
@@ -89,7 +90,7 @@ try {
 
         & $Cxx @CommonFlags @CommonDefs -Isrc @AppSrcsCommon "$ArchTmp\fg_inst_res.o" `
             -o "$OutDir\FileGather.exe" -municode -mwindows -static -s "-Wl,--gc-sections" `
-            -lshell32 -lole32 -luuid -lcomctl32 -luxtheme -lgdiplus -lgdi32 -lcomdlg32
+            @CoreLibs -lcomctl32 -luxtheme -lgdiplus -lgdi32 -lcomdlg32
         if ($LASTEXITCODE -ne 0) { throw "$Arch installed FileGather.exe build failed." }
 
         # C. Uninstaller executable (embedded inside Setup): Uninstall.exe

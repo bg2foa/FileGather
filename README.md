@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/bg2foa/FileGather/releases)
+[![Version](https://img.shields.io/badge/version-0.1.1-blue.svg)](https://github.com/bg2foa/FileGather/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20x86-lightgrey.svg)](#)
 [![Language](https://img.shields.io/badge/language-C%2B%2B17-00599C.svg)](#)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
@@ -13,6 +13,7 @@
 
 ## 核心特性
 
+- **手机存储空间接入与双向归集（USB / MTP）**：当手机通过 USB 连接至电脑（支持安卓 MTP「传输文件」模式、iPhone 便携设备及 U 盘/SD 卡大容量存储模式）时，左侧「来源文件夹」与右侧「目标文件夹」均可直接选择、浏览、新建文件夹并读写手机存储空间，支持电脑与手机之间、以及手机内部或双手机之间的批量移动与复制归集；界面自动监听设备插拔状态，亦支持在 CLI 中直接传入 `mtp://手机名/存储名/子目录` 路径。
 - **同类型文件归集**：将来源文件夹（可选择包含所有子文件夹递归扫描，或仅扫描当前文件夹）中符合指定类型的文件，批量**移动（剪切）**或**复制**归集至目标文件夹（支持来源文件夹与目标文件夹相同）。
 - **灵活的文件类型与扩展名配置**：内置图片图像、视频文件、音频文件、文档办公、压缩文件、程序安装包、代码与配置、所有文件等常用预设类别（支持多类别勾选），并支持勾选「其他」自定义输入扩展名（严格校验仅允许输入英文字母、数字、`.` 与英文逗号 `,`）。
 - **完善的重名与存放策略**：
@@ -38,7 +39,7 @@ FileGather/
 ├── .gitignore                    # Git 忽略规则
 ├── src/
 │   ├── main.cpp                  # 程序入口（GUI / CLI / 安装版钩子）
-│   ├── core/                     # 核心归集与目录扫描引擎（types / gather）
+│   ├── core/                     # 核心归集、目录扫描与手机存储引擎（types / gather / portable_device）
 │   ├── gui/                      # 极简扁平化 Win32 GUI（app / dialogs / icons / i18n / theme）
 │   ├── cli/                      # 命令行模块（gather / scan / --json）
 │   ├── shell/                    # 安装版文件夹右键菜单与安装状态检测

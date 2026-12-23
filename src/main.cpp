@@ -1,4 +1,5 @@
 #include "cli/cli.hpp"
+#include "core/portable_device.hpp"
 #include "gui/app.hpp"
 #include "shell/context_menu.hpp"
 
@@ -90,10 +91,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         return exit_code;
     }
 
-    // 3. Single existing folder/file path argument -> launch GUI with pre-filled source
+    // 3. Single existing folder/file or mtp:// path argument -> launch GUI with pre-filled source
     if (argc == 2 && !first.empty() && first[0] != L'-' && first != L"/?") {
         std::error_code ec;
-        if (std::filesystem::exists(first, ec)) {
+        if (fg::is_portable_path(first) || std::filesystem::exists(first, ec)) {
             gui_args.initial_source = first;
             exit_code = fg::gui::run_gui_window(hInstance, gui_args);
             LocalFree(argv);

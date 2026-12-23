@@ -1,4 +1,5 @@
 #include "gather.hpp"
+#include "portable_device.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <cwctype>
 #include <filesystem>
+#include <map>
 #include <set>
 #include <system_error>
 
@@ -155,6 +157,9 @@ bool cleanup_empty_subdirs_recursive(const std::wstring& dir,
                                      const std::wstring& protected_target,
                                      const std::atomic<bool>* cancel_flag,
                                      size_t& removed_count) {
+    if (is_portable_path(dir)) {
+        return portable_delete_empty_subdirs(root_source, protected_target, cancel_flag, removed_count);
+    }
     if (cancel_flag && cancel_flag->load()) return false;
     std::error_code ec;
     std::vector<fs::path> subdirs;
@@ -298,11 +303,18 @@ std::wstring strip_trailing_sep(std::wstring path) {
 }
 
 std::wstring normalize_dir_path(const std::wstring& raw) {
+    if (is_portable_path(raw)) return normalize_portable_path(raw);
     return canonical_loose(raw);
 }
 
 bool is_same_path(const std::wstring& a, const std::wstring& b) {
     if (a.empty() || b.empty()) return false;
+    if (is_portable_path(a) || is_portable_path(b)) {
+        if (is_portable_path(a) && is_portable_path(b)) {
+            return _wcsicmp(normalize_portable_path(a).c_str(), normalize_portable_path(b).c_str()) == 0;
+        }
+        return false;
+    }
     std::wstring na = canonical_loose(a);
     std::wstring nb = canonical_loose(b);
     return compare_win_path(na, nb) == CSTR_EQUAL;
@@ -310,6 +322,10 @@ bool is_same_path(const std::wstring& a, const std::wstring& b) {
 
 bool is_subpath(const std::wstring& candidate_child, const std::wstring& parent) {
     if (candidate_child.empty() || parent.empty()) return false;
+    if (is_portable_path(candidate_child) || is_portable_path(parent)) {
+        return is_same_or_sub_portable_path(candidate_child, parent) &&
+               !is_same_or_sub_portable_path(parent, candidate_child);
+    }
     std::wstring child = canonical_loose(candidate_child);
     std::wstring par = canonical_loose(parent);
     if (child.size() <= par.size()) return false;
@@ -325,6 +341,7 @@ bool is_subpath(const std::wstring& candidate_child, const std::wstring& parent)
 }
 
 bool is_same_volume(const std::wstring& a, const std::wstring& b) {
+    if (is_portable_path(a) || is_portable_path(b)) return false;
     std::wstring na = canonical_loose(a);
     std::wstring nb = canonical_loose(b);
     if (na.size() >= 2 && nb.size() >= 2 && na[1] == L':' && nb[1] == L':') {
@@ -475,6 +492,475 @@ bool matches_extension(const std::wstring& filename, const std::vector<std::wstr
     return false;
 }
 
+namespace {
+
+std::wstring join_any_path(const std::wstring& base, const std::wstring& child) {
+    if (is_portable_path(base)) {
+        return join_portable_path(base, child);
+    }
+    return (fs::path(base) / child).wstring();
+}
+
+std::wstring make_unique_target_any(const std::wstring& dest_dir,
+                                    const std::wstring& filename,
+                                    const std::set<std::wstring>& existing_lower_names) {
+    size_t dot = filename.find_last_of(L'.');
+    std::wstring stem = (dot == std::wstring::npos || dot == 0) ? filename : filename.substr(0, dot);
+    std::wstring ext  = (dot == std::wstring::npos || dot == 0) ? L"" : filename.substr(dot);
+
+    for (int n = 1; n < 10000; ++n) {
+        std::wstring cand_name = stem + L" (" + std::to_wstring(n) + L")" + ext;
+        std::wstring cand_path = join_any_path(dest_dir, cand_name);
+        std::wstring low_name = to_lower_ascii(cand_name);
+        if (existing_lower_names.count(low_name) == 0 && !path_exists_safe(cand_path)) {
+            return cand_path;
+        }
+    }
+    return {};
+}
+
+Status scan_portable_source(const GatherOptions& opt,
+                            const std::wstring& src,
+                            const std::wstring& dst,
+                            ScanSummary& out_summary,
+                            const ProgressCallback& on_progress,
+                            const std::atomic<bool>* cancel_flag,
+                            const MatchedCallback& on_matched) {
+    if (!portable_directory_exists(src)) {
+        return Status::Error(StatusCode::SourceNotFound, "Phone source directory does not exist or phone disconnected");
+    }
+    const bool is_en = (opt.ui_lang == UiLang::En);
+    const bool has_target = !dst.empty();
+    const bool target_inside_source = has_target && is_portable_path(dst) && is_subpath(dst, src);
+    const bool same_src_dst = has_target && is_same_path(src, dst);
+
+    auto should_cancel = [&]() -> bool {
+        return cancel_flag && cancel_flag->load();
+    };
+
+    if (opt.subfolder_mode == SubfolderMode::CurrentOnly) {
+        std::vector<DirEntryInfo> entries;
+        Status st = portable_list_entries(src, entries, opt.ui_lang);
+        if (!st) return st;
+
+        for (const auto& e : entries) {
+            if (should_cancel()) {
+                out_summary.cancelled = true;
+                return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+            }
+            if (e.is_dir) continue;
+            out_summary.scanned_total++;
+            if (!matches_extension(e.name, opt.extensions, opt.match_all)) continue;
+
+            MatchedFile mf;
+            mf.full_path = e.full_path;
+            mf.file_name = e.name;
+            mf.relative_path = e.name;
+            mf.extension = e.ext_clean;
+            mf.file_size = e.file_size;
+            mf.modified_time = e.modified_time;
+
+            if (same_src_dst) {
+                bool already_placed = true;
+                if (opt.organize_mode == OrganizeMode::ByExtension) {
+                    std::wstring desired_sub = join_any_path(dst, mf.extension.empty() ? L"_no_ext" : mf.extension);
+                    already_placed = is_same_path(src, desired_sub);
+                }
+                if (already_placed) out_summary.skipped_already_in_target++;
+            }
+
+            out_summary.matched_total++;
+            out_summary.matched_bytes += mf.file_size;
+            out_summary.files.push_back(mf);
+            if (on_matched) on_matched(mf);
+        }
+        return Status::OK();
+    }
+
+    // Recursive scan on phone storage
+    std::vector<std::pair<std::wstring, std::wstring>> stack;
+    stack.push_back({src, L""});
+    size_t visited_dirs = 0;
+
+    while (!stack.empty()) {
+        if (should_cancel()) {
+            out_summary.cancelled = true;
+            return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+        }
+        auto [cur_dir, cur_rel] = std::move(stack.back());
+        stack.pop_back();
+        visited_dirs++;
+
+        if (on_progress && (visited_dirs % 4 == 1)) {
+            ProgressInfo pi;
+            pi.stage = is_en ? L"Scanning phone storage..." : L"正在扫描手机存储...";
+            pi.current_file = cur_dir;
+            pi.processed = out_summary.matched_total;
+            pi.total = 0;
+            pi.percent = 0;
+            if (!on_progress(pi)) {
+                out_summary.cancelled = true;
+                return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+            }
+        }
+
+        std::vector<DirEntryInfo> entries;
+        Status st = portable_list_entries(cur_dir, entries, opt.ui_lang);
+        if (!st) {
+            if (visited_dirs == 1) return st;
+            continue;
+        }
+
+        std::vector<std::pair<std::wstring, std::wstring>> child_dirs;
+        for (const auto& e : entries) {
+            if (should_cancel()) {
+                out_summary.cancelled = true;
+                return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+            }
+            if (e.is_dir) {
+                std::wstring sub_full = e.full_path;
+                if (target_inside_source &&
+                    (is_same_path(sub_full, dst) || is_subpath(sub_full, dst))) {
+                    continue;
+                }
+                std::wstring sub_rel = cur_rel.empty() ? e.name : (cur_rel + L"/" + e.name);
+                child_dirs.push_back({sub_full, sub_rel});
+                continue;
+            }
+
+            out_summary.scanned_total++;
+            if (!matches_extension(e.name, opt.extensions, opt.match_all)) continue;
+
+            MatchedFile mf;
+            mf.full_path = e.full_path;
+            mf.file_name = e.name;
+            mf.relative_path = cur_rel.empty() ? e.name : (cur_rel + L"/" + e.name);
+            mf.extension = e.ext_clean;
+            mf.file_size = e.file_size;
+            mf.modified_time = e.modified_time;
+
+            if (has_target && is_portable_path(dst)) {
+                std::wstring src_parent = parent_portable_path(mf.full_path);
+                std::wstring desired_dir = dst;
+                if (opt.organize_mode == OrganizeMode::ByExtension) {
+                    desired_dir = join_any_path(dst, mf.extension.empty() ? L"_no_ext" : mf.extension);
+                }
+                if (is_same_path(src_parent, desired_dir)) {
+                    out_summary.skipped_already_in_target++;
+                }
+            }
+
+            out_summary.matched_total++;
+            out_summary.matched_bytes += mf.file_size;
+            out_summary.files.push_back(mf);
+            if (on_matched) on_matched(mf);
+        }
+
+        for (auto it = child_dirs.rbegin(); it != child_dirs.rend(); ++it) {
+            stack.push_back(std::move(*it));
+        }
+    }
+    return Status::OK();
+}
+
+Status gather_portable_files(const GatherOptions& opt,
+                             const std::wstring& src,
+                             const std::wstring& dst,
+                             GatherResult& out_result,
+                             const ProgressCallback& on_progress,
+                             const std::atomic<bool>* cancel_flag) {
+    const bool is_en = (opt.ui_lang == UiLang::En);
+    ScanSummary scan;
+    Status st = scan_matched_files(opt, scan, on_progress, cancel_flag);
+    out_result.scanned_total = scan.scanned_total;
+    out_result.matched_total = scan.matched_total;
+    out_result.skipped_same_dir = 0;
+    out_result.cancelled = scan.cancelled;
+    if (!st) return st;
+
+    if (scan.files.empty()) {
+        return Status::Error(StatusCode::NoFilesMatched, "No matching files found in source directory");
+    }
+
+    if (!create_directory_recursive(dst)) {
+        return Status::Error(StatusCode::TargetCreateFailed,
+                             is_portable_path(dst)
+                                 ? "Failed to create target folder on phone storage"
+                                 : "Failed to create target directory");
+    }
+
+    // Cache target directory listing: lower(dest_dir) -> map(lower(filename) -> DirEntryInfo)
+    std::map<std::wstring, std::map<std::wstring, DirEntryInfo>> dest_dir_cache;
+    auto ensure_dest_cache = [&](const std::wstring& ddir) -> std::map<std::wstring, DirEntryInfo>& {
+        std::wstring key = to_lower_ascii(ddir);
+        auto it = dest_dir_cache.find(key);
+        if (it != dest_dir_cache.end()) return it->second;
+
+        std::map<std::wstring, DirEntryInfo> mp;
+        if (is_portable_path(ddir)) {
+            std::vector<DirEntryInfo> entries;
+            if (portable_list_entries(ddir, entries, opt.ui_lang).ok()) {
+                for (auto& e : entries) {
+                    if (!e.is_dir) mp[to_lower_ascii(e.name)] = std::move(e);
+                }
+            }
+        } else {
+            std::wstring ext_dir = to_extended_path(ddir);
+            WIN32_FIND_DATAW fd{};
+            HANDLE hFind = FindFirstFileW((ext_dir + L"\\*").c_str(), &fd);
+            if (hFind != INVALID_HANDLE_VALUE) {
+                do {
+                    std::wstring name = fd.cFileName;
+                    if (name == L"." || name == L"..") continue;
+                    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) continue;
+                    DirEntryInfo info;
+                    info.name = name;
+                    info.full_path = (fs::path(ddir) / name).wstring();
+                    info.is_dir = false;
+                    ULARGE_INTEGER sz{};
+                    sz.LowPart = fd.nFileSizeLow;
+                    sz.HighPart = fd.nFileSizeHigh;
+                    info.file_size = sz.QuadPart;
+                    info.modified_time = filetime_to_i64(fd.ftLastWriteTime);
+                    mp[to_lower_ascii(name)] = std::move(info);
+                } while (FindNextFileW(hFind, &fd));
+                FindClose(hFind);
+            }
+        }
+        auto [ins, _] = dest_dir_cache.emplace(key, std::move(mp));
+        return ins->second;
+    };
+
+    const size_t total = scan.files.size();
+    for (size_t i = 0; i < total; ++i) {
+        if (cancel_flag && cancel_flag->load()) {
+            out_result.cancelled = true;
+            return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+        }
+
+        const auto& f = scan.files[i];
+        int pct = static_cast<int>((i * 100) / (total > 0 ? total : 1));
+
+        if (on_progress) {
+            ProgressInfo pi;
+            pi.stage = is_en
+                ? ((opt.action == GatherAction::Move) ? L"Gathering (moving)..." : L"Gathering (copying)...")
+                : ((opt.action == GatherAction::Move) ? L"正在归集（移动）..." : L"正在归集（复制）...");
+            pi.current_file = f.file_name;
+            pi.processed = i;
+            pi.total = total;
+            pi.percent = pct;
+            if (!on_progress(pi)) {
+                out_result.cancelled = true;
+                return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+            }
+        }
+
+        std::wstring dest_dir = dst;
+        if (opt.organize_mode == OrganizeMode::ByExtension) {
+            std::wstring sub = f.extension.empty() ? L"_no_ext" : f.extension;
+            std::wstring safe_sub;
+            for (wchar_t ch : sub) {
+                if (!is_illegal_ext_char(ch)) safe_sub.push_back(ch);
+            }
+            if (safe_sub.empty()) safe_sub = L"_no_ext";
+            dest_dir = join_any_path(dst, safe_sub);
+            if (!create_directory_recursive(dest_dir)) {
+                out_result.failed_count++;
+                out_result.errors.push_back((is_en ? L"Failed to create subfolder: " : L"无法创建子目录: ") + dest_dir);
+                out_result.records.push_back({f.full_path, dest_dir, is_en ? L"Failed" : L"失败",
+                                              is_en ? L"Cannot create target subfolder" : L"无法创建目标子目录"});
+                continue;
+            }
+        }
+
+        std::wstring dest_path = join_any_path(dest_dir, f.file_name);
+        if (is_same_path(f.full_path, dest_path)) {
+            out_result.skipped_same_dir++;
+            out_result.records.push_back({f.full_path, dest_path, is_en ? L"Skipped" : L"已跳过",
+                                          is_en ? L"File already in target folder" : L"文件已在目标目录"});
+            continue;
+        }
+
+        auto& dir_map = ensure_dest_cache(dest_dir);
+        std::wstring orig_low = to_lower_ascii(f.file_name);
+        auto exist_it = dir_map.find(orig_low);
+        bool dest_exists = (exist_it != dir_map.end());
+        std::wstring existing_dest_path = dest_exists ? exist_it->second.full_path : dest_path;
+        uint64_t existing_size = dest_exists ? exist_it->second.file_size : 0;
+        int64_t existing_mtime = dest_exists ? exist_it->second.modified_time : 0;
+        std::wstring existing_obj_name = dest_exists ? exist_it->second.name : f.file_name;
+        bool do_overwrite = false;
+
+        if (dest_exists) {
+            if (opt.skip_same_size && existing_size == f.file_size) {
+                out_result.skipped_duplicate++;
+                out_result.records.push_back({f.full_path, existing_dest_path, is_en ? L"Skipped" : L"已跳过",
+                                              is_en ? L"Same name and size exists in target" : L"目标已存在同名同大小文件"});
+                continue;
+            }
+            switch (opt.duplicate_policy) {
+                case DuplicatePolicy::Skip:
+                    out_result.skipped_duplicate++;
+                    out_result.records.push_back({f.full_path, existing_dest_path, is_en ? L"Skipped" : L"已跳过",
+                                                  is_en ? L"Target file already exists" : L"目标文件已存在"});
+                    continue;
+                case DuplicatePolicy::OverwriteNewer:
+                    if (f.modified_time <= existing_mtime) {
+                        out_result.skipped_duplicate++;
+                        out_result.records.push_back({f.full_path, existing_dest_path, is_en ? L"Skipped" : L"已跳过",
+                                                      is_en ? L"Target file is not older than source" : L"目标文件不早于来源文件"});
+                        continue;
+                    }
+                    do_overwrite = true;
+                    dest_path = existing_dest_path;
+                    break;
+                case DuplicatePolicy::Overwrite:
+                    do_overwrite = true;
+                    dest_path = existing_dest_path;
+                    break;
+                case DuplicatePolicy::AutoRename:
+                default: {
+                    std::set<std::wstring> name_set;
+                    for (const auto& kv : dir_map) name_set.insert(kv.first);
+                    dest_path = make_unique_target_any(dest_dir, f.file_name, name_set);
+                    if (dest_path.empty()) {
+                        out_result.failed_count++;
+                        out_result.errors.push_back((is_en ? L"Cannot generate unique name for: " : L"无法为同名文件生成编号名称: ") + f.file_name);
+                        out_result.records.push_back({f.full_path, dest_path, is_en ? L"Failed" : L"失败",
+                                                      is_en ? L"Auto-rename limit exceeded" : L"自动编号超出上限"});
+                        continue;
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Perform overwrite deletion if needed (for portable targets, MTP requires removing existing object first)
+        if (do_overwrite) {
+            if (is_portable_path(dest_path)) {
+                portable_delete_object(dest_path);
+                dir_map.erase(to_lower_ascii(existing_obj_name));
+            } else if (path_exists_safe(dest_path)) {
+                std::wstring dst_ext = to_extended_path(dest_path);
+                SetFileAttributesW(dst_ext.c_str(), FILE_ATTRIBUTE_NORMAL);
+                DeleteFileW(dst_ext.c_str());
+            }
+        }
+
+        bool ok = false;
+        bool was_cancelled = false;
+        uint64_t bytes_written = 0;
+        std::wstring err_msg;
+
+        if (is_portable_path(f.full_path) && !is_portable_path(dest_path)) {
+            // Phone -> Local
+            ok = portable_copy_file_to_local(f.full_path, dest_path, cancel_flag, was_cancelled, bytes_written, &err_msg);
+            if (!ok && was_cancelled) {
+                out_result.cancelled = true;
+                return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+            }
+            if (ok && opt.action == GatherAction::Move) {
+                std::wstring del_err;
+                if (!portable_delete_object(f.full_path, &del_err)) {
+                    ok = false;
+                    err_msg = del_err;
+                }
+            }
+        } else if (!is_portable_path(f.full_path) && is_portable_path(dest_path)) {
+            // Local -> Phone
+            ok = portable_copy_local_to_file(f.full_path, dest_path, f.modified_time,
+                                             cancel_flag, was_cancelled, bytes_written, &err_msg);
+            if (!ok && was_cancelled) {
+                out_result.cancelled = true;
+                return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+            }
+            if (ok && opt.action == GatherAction::Move) {
+                std::wstring src_ext = to_extended_path(f.full_path);
+                SetFileAttributesW(src_ext.c_str(), FILE_ATTRIBUTE_NORMAL);
+                if (!DeleteFileW(src_ext.c_str())) {
+                    ok = false;
+                    err_msg = is_en ? L"Copied to phone but failed to remove local source file"
+                                    : L"已写入手机但删除本地原文件失败";
+                }
+            }
+        } else if (is_portable_path(f.full_path) && is_portable_path(dest_path)) {
+            // Phone -> Phone (same phone or cross-phone)
+            ok = portable_copy_portable_to_portable(f.full_path, dest_path, cancel_flag, was_cancelled, bytes_written, &err_msg);
+            if (!ok && was_cancelled) {
+                out_result.cancelled = true;
+                return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+            }
+            if (ok && opt.action == GatherAction::Move) {
+                std::wstring del_err;
+                if (!portable_delete_object(f.full_path, &del_err)) {
+                    ok = false;
+                    err_msg = del_err;
+                }
+            }
+        } else {
+            // Fallback local -> local
+            ok = copy_file_cancellable(f.full_path, dest_path, cancel_flag, was_cancelled);
+            if (was_cancelled) {
+                out_result.cancelled = true;
+                return Status::Error(StatusCode::Cancelled, "Operation cancelled");
+            }
+            bytes_written = ok ? f.file_size : 0;
+            if (ok && opt.action == GatherAction::Move) {
+                std::wstring src_ext = to_extended_path(f.full_path);
+                SetFileAttributesW(src_ext.c_str(), FILE_ATTRIBUTE_NORMAL);
+                if (!DeleteFileW(src_ext.c_str())) ok = false;
+            }
+        }
+
+        if (ok) {
+            if (opt.action == GatherAction::Move) out_result.moved_count++;
+            else out_result.copied_count++;
+            out_result.total_bytes_processed += (bytes_written > 0 ? bytes_written : f.file_size);
+            std::wstring actual_name = fs::path(dest_path).filename().wstring();
+            dir_map[to_lower_ascii(actual_name)] = DirEntryInfo{actual_name, dest_path, L"", L"", L"",
+                                                                get_file_extension_clean(actual_name),
+                                                                f.file_size, f.modified_time, false};
+            out_result.records.push_back({f.full_path, dest_path,
+                                          opt.action == GatherAction::Move
+                                              ? (is_en ? L"Moved" : L"已移动")
+                                              : (is_en ? L"Copied" : L"已复制"),
+                                          L""});
+        } else {
+            out_result.failed_count++;
+            if (err_msg.empty()) {
+                err_msg = is_en
+                    ? (std::wstring(opt.action == GatherAction::Move ? L"Move failed: " : L"Copy failed: ") + f.file_name)
+                    : (std::wstring(opt.action == GatherAction::Move ? L"移动失败: " : L"复制失败: ") + f.file_name);
+            }
+            out_result.errors.push_back(err_msg);
+            out_result.records.push_back({f.full_path, dest_path, is_en ? L"Failed" : L"失败", err_msg});
+        }
+    }
+
+    if (opt.action == GatherAction::Move &&
+        opt.subfolder_mode == SubfolderMode::Recursive &&
+        opt.cleanup_empty_subdirs &&
+        !(cancel_flag && cancel_flag->load())) {
+        size_t removed = 0;
+        cleanup_empty_subdirs_recursive(src, src, dst, cancel_flag, removed);
+        out_result.cleaned_empty_dirs = removed;
+    }
+
+    if (on_progress) {
+        ProgressInfo pi;
+        pi.stage = is_en ? L"Gather complete" : L"归集完成";
+        pi.current_file.clear();
+        pi.processed = total;
+        pi.total = total;
+        pi.percent = 100;
+        on_progress(pi);
+    }
+    return Status::OK();
+}
+
+} // namespace
+
 Status scan_matched_files(const GatherOptions& opt,
                           ScanSummary& out_summary,
                           const ProgressCallback& on_progress,
@@ -486,11 +972,15 @@ Status scan_matched_files(const GatherOptions& opt,
     if (src.empty()) {
         return Status::Error(StatusCode::InvalidArgument, "Source directory is empty");
     }
+
+    std::wstring dst = normalize_dir_path(opt.target_dir);
+    if (is_portable_path(src)) {
+        return scan_portable_source(opt, src, dst, out_summary, on_progress, cancel_flag, on_matched);
+    }
+
     if (!is_directory_safe(src)) {
         return Status::Error(StatusCode::SourceNotFound, "Source directory does not exist");
     }
-
-    std::wstring dst = normalize_dir_path(opt.target_dir);
     bool has_target = !dst.empty();
     bool target_inside_source = has_target && is_subpath(dst, src);
     bool same_src_dst = has_target && is_same_path(src, dst);
@@ -673,6 +1163,9 @@ Status scan_matched_files(const GatherOptions& opt,
 bool create_directory_recursive(const std::wstring& dir_path) {
     std::wstring norm = normalize_dir_path(dir_path);
     if (norm.empty()) return false;
+    if (is_portable_path(norm)) {
+        return portable_create_directory(norm);
+    }
     if (is_directory_safe(norm)) return true;
     std::error_code ec;
     std::wstring ext = to_extended_path(norm);
@@ -698,6 +1191,11 @@ Status gather_files(const GatherOptions& opt,
     if (!opt.match_all && opt.extensions.empty()) {
         return Status::Error(StatusCode::InvalidArgument, "No file extension specified");
     }
+
+    if (is_portable_path(src) || is_portable_path(dst)) {
+        return gather_portable_files(opt, src, dst, out_result, on_progress, cancel_flag);
+    }
+
     if (!is_directory_safe(src)) {
         return Status::Error(StatusCode::SourceNotFound, "Source directory does not exist");
     }
@@ -964,6 +1462,9 @@ Status list_directory_entries(const std::wstring& dir_path,
                               UiLang lang) {
     out_entries.clear();
     std::wstring norm = normalize_dir_path(dir_path);
+    if (is_portable_path(norm)) {
+        return portable_list_entries(norm, out_entries, lang);
+    }
     if (norm.empty() || !is_directory_safe(norm)) {
         return Status::Error(StatusCode::SourceNotFound, "Directory not found");
     }

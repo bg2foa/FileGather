@@ -5,12 +5,14 @@
 #include "theme.hpp"
 
 #include "../core/gather.hpp"
+#include "../core/portable_device.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
 #include <commctrl.h>
+#include <dbt.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <uxtheme.h>
@@ -41,6 +43,8 @@ constexpr int kFixedClientH = 640; // Fixed 3:2 aspect ratio (960 / 640 == 3 / 2
 constexpr UINT WM_APP_SCAN_DONE   = WM_APP + 20;
 constexpr UINT WM_APP_GATHER_PROG = WM_APP + 21;
 constexpr UINT WM_APP_GATHER_DONE = WM_APP + 22;
+constexpr UINT WM_APP_PANE_LOADED = WM_APP + 23;
+constexpr UINT_PTR kTimerDeviceRefresh = 5001;
 
 enum ControlId : int {
     IDC_BTN_LANG         = 1001,
@@ -60,6 +64,7 @@ enum ControlId : int {
     IDC_ICO_RESET        = 1109,
 
     // Left pane (Source) — 路径输入框右侧 6 个等大正方形按钮：浏览、新建、打开、返回到、前进到、返回上一级
+    IDC_L_PHONE          = 1401,
     IDC_L_PATH           = 1402,
     IDC_L_BROWSE         = 1403,
     IDC_L_NEWDIR         = 1404,
@@ -70,6 +75,7 @@ enum ControlId : int {
     IDC_L_LIST           = 1409,
 
     // Right pane (Target) — 路径输入框右侧 6 个等大正方形按钮：浏览、新建、打开、返回到、前进到、返回上一级
+    IDC_R_PHONE          = 1501,
     IDC_R_PATH           = 1502,
     IDC_R_BROWSE         = 1503,
     IDC_R_NEWDIR         = 1504,
@@ -117,6 +123,17 @@ struct GatherDoneMsg {
     Status status;
     GatherResult result;
     GatherOptions opt;
+};
+
+struct PaneLoadedMsg {
+    bool is_left = false;
+    uint64_t seq = 0;
+    bool ok = false;
+    bool is_disconnect = false;
+    bool from_nav = false;
+    std::wstring dir_path;
+    std::wstring error_text;
+    std::vector<DirEntryInfo> entries;
 };
 
 void strip_theme(HWND hwnd) {
@@ -276,6 +293,7 @@ private:
     HWND h_ico_reset_      = nullptr;
 
     // Left pane (Source) — 路径输入框右侧 6 个等大正方形按钮
+    HWND h_l_phone_   = nullptr;
     HWND h_l_path_    = nullptr;
     HWND h_l_browse_  = nullptr;
     HWND h_l_newdir_  = nullptr;
@@ -286,6 +304,7 @@ private:
     HWND h_l_list_    = nullptr;
 
     // Right pane (Target) — 路径输入框右侧 6 个等大正方形按钮
+    HWND h_r_phone_   = nullptr;
     HWND h_r_path_    = nullptr;
     HWND h_r_browse_  = nullptr;
     HWND h_r_newdir_  = nullptr;
@@ -306,6 +325,20 @@ private:
     int left_hist_idx_ = -1;
     std::vector<std::wstring> right_history_;
     int right_hist_idx_ = -1;
+
+    // Portable phone storage state per pane
+    std::wstring left_last_local_dir_;
+    std::wstring right_last_local_dir_;
+    bool left_portable_valid_ = false;
+    bool right_portable_valid_ = false;
+    bool left_loading_ = false;
+    bool right_loading_ = false;
+    uint64_t left_nav_seq_ = 0;
+    uint64_t right_nav_seq_ = 0;
+    std::vector<PortableDeviceInfo> connected_devices_;
+    bool has_connected_phone_ = false;
+    HDEVNOTIFY h_dev_notify_wpd_ = nullptr;
+    HDEVNOTIFY h_dev_notify_usb_ = nullptr;
 
     // ListView column sort state per pane (Windows Explorer style)
     struct PaneSortState {
@@ -722,7 +755,9 @@ private:
         h_ico_export_log_ = make_icon_btn(IconKind::ExportLog,   S10n.tip_export_log,   0, 0, S(30), S(30), IDC_ICO_EXPORT_LOG);
         h_ico_reset_      = make_icon_btn(IconKind::ResetClear,  S10n.tip_reset_clear,  0, 0, S(30), S(30), IDC_ICO_RESET);
 
-        // 3. Left Pane (Source) — 输入框 + 右侧 6 个等大正方形按钮（浏览、新建、打开、返回到、前进到、返回上一级）
+        // 3. Left Pane (Source) — 标题栏右侧「手机存储」按钮 + 路径输入框与右侧 6 个等大正方形按钮
+        h_l_phone_   = make_flat_btn(S10n.btn_phone_storage, 0, 0, S(84), S(22), IDC_L_PHONE, FlatBtnStyle::Ghost, nullptr);
+        SendMessageW(h_l_phone_, WM_SETFONT, reinterpret_cast<WPARAM>(font_small_), TRUE);
         h_l_path_    = make_ctrl(WS_EX_CLIENTEDGE, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, 0, 0, S(260), S(28), IDC_L_PATH);
         h_l_browse_  = make_icon_btn(IconKind::BrowseFolder, S10n.tip_browse_folder,  0, 0, S(28), S(28), IDC_L_BROWSE, true);
         h_l_newdir_  = make_icon_btn(IconKind::NewFolder,    S10n.tip_new_folder,     0, 0, S(28), S(28), IDC_L_NEWDIR);
@@ -732,7 +767,9 @@ private:
         h_l_up_      = make_icon_btn(IconKind::ArrowUp,      S10n.tip_go_up,          0, 0, S(28), S(28), IDC_L_UP);
         h_l_list_    = make_listview(0, 0, S(420), S(340), IDC_L_LIST, 0);
 
-        // 4. Right Pane (Target) — 输入框 + 右侧 6 个等大正方形按钮（浏览、新建、打开、返回到、前进到、返回上一级）
+        // 4. Right Pane (Target) — 标题栏右侧「手机存储」按钮 + 路径输入框与右侧 6 个等大正方形按钮
+        h_r_phone_   = make_flat_btn(S10n.btn_phone_storage, 0, 0, S(84), S(22), IDC_R_PHONE, FlatBtnStyle::Ghost, nullptr);
+        SendMessageW(h_r_phone_, WM_SETFONT, reinterpret_cast<WPARAM>(font_small_), TRUE);
         h_r_path_    = make_ctrl(WS_EX_CLIENTEDGE, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, 0, 0, S(260), S(28), IDC_R_PATH);
         h_r_browse_  = make_icon_btn(IconKind::BrowseFolder, S10n.tip_browse_folder,  0, 0, S(28), S(28), IDC_R_BROWSE, true);
         h_r_newdir_  = make_icon_btn(IconKind::NewFolder,    S10n.tip_new_folder,     0, 0, S(28), S(28), IDC_R_NEWDIR);
@@ -765,11 +802,14 @@ private:
             init_src = fs::current_path(ec).wstring();
         }
         if (!init_src.empty()) {
+            left_last_local_dir_ = init_src;
             navigate_source(init_src);
         }
         if (h_r_list_) {
             refresh_right_pane();
         }
+        register_device_notifications();
+        refresh_connected_devices(false);
         update_nav_buttons_state();
 
         RECT crc{};
@@ -794,6 +834,9 @@ private:
         set_window_text_str(h_btn_about_, S10n.btn_about);
         set_window_text_str(h_btn_options_, S10n.btn_options);
         set_window_text_str(h_btn_start_, gathering_ ? S10n.btn_stop_gather : S10n.btn_start_gather);
+        set_window_text_str(h_l_phone_, S10n.btn_phone_storage);
+        set_window_text_str(h_r_phone_, S10n.btn_phone_storage);
+        update_phone_buttons_visual();
 
         // Update icon button hover tooltips & accessible names
         set_icon_tooltip(h_ico_scan_,      IDC_ICO_SCAN,        S10n.tip_scan);
@@ -919,7 +962,11 @@ private:
         const int right_x_pane = rail_x + rail_w + rail_gap;
 
         // 路径输入框右侧 6 个等大正方形按钮（顺序：浏览、新建、打开、返回到、前进到、返回上一级）
-        auto layout_pane = [&](HWND ed, HWND br, HWND nw, HWND op, HWND bk, HWND fw, HWND up, HWND lv, int px) {
+        auto layout_pane = [&](HWND ph, HWND ed, HWND br, HWND nw, HWND op, HWND bk, HWND fw, HWND up, HWND lv, int px) {
+            const int ph_w = S(is_en ? 106 : 78);
+            const int ph_h = pane_hdr_h;
+            MoveWindow(ph, px + pane_w - ph_w, pane_hdr_y, ph_w, ph_h, TRUE);
+
             const int sq = S(28); // 严格等大正方形
             const int igap = S(2);
             const int total_btns = 6 * sq + 5 * igap;
@@ -939,8 +986,8 @@ private:
             resize_listview_columns(lv, pane_w);
         };
 
-        layout_pane(h_l_path_, h_l_browse_, h_l_newdir_, h_l_open_, h_l_back_, h_l_fwd_, h_l_up_, h_l_list_, left_x);
-        layout_pane(h_r_path_, h_r_browse_, h_r_newdir_, h_r_open_, h_r_back_, h_r_fwd_, h_r_up_, h_r_list_, right_x_pane);
+        layout_pane(h_l_phone_, h_l_path_, h_l_browse_, h_l_newdir_, h_l_open_, h_l_back_, h_l_fwd_, h_l_up_, h_l_list_, left_x);
+        layout_pane(h_r_phone_, h_r_path_, h_r_browse_, h_r_newdir_, h_r_open_, h_r_back_, h_r_fwd_, h_r_up_, h_r_list_, right_x_pane);
 
         // Middle Vertical Icon Rail (4 icon buttons centered vertically in list area: →、←、⇄、↻)
         HWND rail_btns[] = {
@@ -982,18 +1029,103 @@ private:
     }
 
     bool is_path_root(const std::wstring& p) const {
+        if (is_portable_path(p)) return p.size() <= 6;
         if (p.size() == 3 && p[1] == L':' && p[2] == L'\\') return true;
         if (p.size() == 2 && p[1] == L':') return true;
         return false;
     }
 
+    std::wstring local_fallback_dir(bool is_left) const {
+        std::wstring fb = is_left ? left_last_local_dir_ : right_last_local_dir_;
+        if (!fb.empty()) {
+            std::error_code ec;
+            if (fs::is_directory(fb, ec)) return fb;
+        }
+        std::wstring pic = get_known_folder_path(FOLDERID_Pictures);
+        if (!pic.empty()) {
+            std::error_code ec;
+            if (fs::is_directory(pic, ec)) return pic;
+        }
+        std::wstring desk = get_known_folder_path(FOLDERID_Desktop);
+        if (!desk.empty()) {
+            std::error_code ec;
+            if (fs::is_directory(desk, ec)) return desk;
+        }
+        return L"C:\\";
+    }
+
     std::wstring parent_dir_of(const std::wstring& p) const {
+        if (is_portable_path(p)) return parent_portable_path(p);
         std::wstring norm = fg::normalize_dir_path(p);
         if (norm.empty() || is_path_root(norm)) return {};
         fs::path par = fs::path(norm).parent_path();
         std::wstring ps = par.wstring();
         if (!ps.empty() && ps.size() == 2 && ps[1] == L':') ps.push_back(L'\\');
         return ps;
+    }
+
+    bool is_dir_accessible(const std::wstring& p, bool known_portable_valid) const {
+        if (p.empty()) return false;
+        if (is_portable_path(p)) {
+            if (p.size() <= 6) return true;
+            return known_portable_valid;
+        }
+        std::error_code ec;
+        return fs::is_directory(p, ec);
+    }
+
+    void register_device_notifications() {
+        if (h_dev_notify_wpd_) {
+            UnregisterDeviceNotification(h_dev_notify_wpd_);
+            h_dev_notify_wpd_ = nullptr;
+        }
+        if (h_dev_notify_usb_) {
+            UnregisterDeviceNotification(h_dev_notify_usb_);
+            h_dev_notify_usb_ = nullptr;
+        }
+        DEV_BROADCAST_DEVICEINTERFACE_W filter{};
+        filter.dbcc_size = sizeof(filter);
+        filter.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
+
+        filter.dbcc_classguid = fg::kGuidDevInterfaceWpd;
+        h_dev_notify_wpd_ = RegisterDeviceNotificationW(hwnd_, &filter, DEVICE_NOTIFY_WINDOW_HANDLE);
+
+        filter.dbcc_classguid = fg::kGuidDevInterfaceUsbDevice;
+        h_dev_notify_usb_ = RegisterDeviceNotificationW(hwnd_, &filter, DEVICE_NOTIFY_WINDOW_HANDLE);
+    }
+
+    void update_phone_buttons_visual() {
+        bool l_active = has_connected_phone_ || is_portable_path(source_dir_);
+        bool r_active = has_connected_phone_ || is_portable_path(target_dir_);
+        if (static_cast<size_t>(IDC_L_PHONE) < btn_states_.size()) {
+            btn_states_[IDC_L_PHONE].style = l_active ? FlatBtnStyle::OutlinePrimary : FlatBtnStyle::Ghost;
+            btn_states_[IDC_L_PHONE].active = l_active;
+        }
+        if (static_cast<size_t>(IDC_R_PHONE) < btn_states_.size()) {
+            btn_states_[IDC_R_PHONE].style = r_active ? FlatBtnStyle::OutlinePrimary : FlatBtnStyle::Ghost;
+            btn_states_[IDC_R_PHONE].active = r_active;
+        }
+        if (h_l_phone_) InvalidateRect(h_l_phone_, nullptr, TRUE);
+        if (h_r_phone_) InvalidateRect(h_r_phone_, nullptr, TRUE);
+    }
+
+    void refresh_connected_devices(bool notify_on_new_phone) {
+        auto prev_count = connected_devices_.size();
+        connected_devices_ = list_portable_devices(true);
+        bool now_has_phone = false;
+        std::wstring first_phone_name;
+        for (const auto& d : connected_devices_) {
+            if (!d.is_removable_drive) {
+                now_has_phone = true;
+                if (first_phone_name.empty()) first_phone_name = d.friendly_name;
+            }
+        }
+        has_connected_phone_ = now_has_phone;
+        update_phone_buttons_visual();
+
+        if (notify_on_new_phone && now_has_phone && connected_devices_.size() != prev_count && !first_phone_name.empty()) {
+            set_status(std::wstring(L10n().status_phone_connected) + first_phone_name);
+        }
     }
 
     void set_status(const std::wstring& text, bool is_err = false, bool is_warn = false) {
@@ -1123,7 +1255,183 @@ private:
         InvalidateRect(lv, nullptr, TRUE);
     }
 
-    void refresh_left_pane() {
+    void start_portable_pane_load(bool is_left, const std::wstring& norm_path, bool from_nav) {
+        const auto& S10n = L10n();
+        uint64_t seq = is_left ? (++left_nav_seq_) : (++right_nav_seq_);
+        if (is_left) {
+            left_loading_ = true;
+            set_window_text_str(h_l_path_, norm_path);
+            left_footer_extra_ = S10n.status_reading_phone;
+            populate_listview(h_l_list_, left_items_);
+        } else {
+            right_loading_ = true;
+            set_window_text_str(h_r_path_, norm_path);
+            right_footer_extra_ = S10n.status_reading_phone;
+            populate_listview(h_r_list_, right_items_);
+        }
+        set_status(S10n.status_reading_phone);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        update_phone_buttons_visual();
+
+        HWND target_hwnd = hwnd_;
+        UiLang core_lang = (active_lang_ == ActiveLang::En) ? UiLang::En : UiLang::Zh;
+        std::wstring path_copy = norm_path;
+        std::thread([target_hwnd, is_left, seq, from_nav, path_copy, core_lang]() {
+            CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            auto* msg = new PaneLoadedMsg();
+            msg->is_left = is_left;
+            msg->seq = seq;
+            msg->from_nav = from_nav;
+            msg->dir_path = path_copy;
+
+            if (path_copy.size() <= 6) {
+                msg->ok = true;
+                // Include both connected MTP phones and removable drives at mtp:// root
+                auto all_devs = list_portable_devices(true);
+                const bool is_en = (core_lang == UiLang::En);
+                for (const auto& d : all_devs) {
+                    DirEntryInfo info;
+                    info.name = d.friendly_name;
+                    info.full_path = d.is_removable_drive
+                                        ? d.drive_root
+                                        : join_portable_path(L"mtp://", sanitize_portable_segment(d.friendly_name));
+                    info.is_dir = true;
+                    info.size_str = d.is_removable_drive ? L"<DISK>" : L"<PHONE>";
+                    info.modified_str = L"";
+                    info.type_str = d.is_removable_drive
+                        ? (is_en ? L"Removable Drive" : L"可移动磁盘")
+                        : (is_en ? L"Phone Device" : L"手机设备");
+                    msg->entries.push_back(std::move(info));
+                }
+            } else {
+                Status st = list_directory_entries(path_copy, msg->entries, false, core_lang);
+                msg->ok = st.ok();
+                if (!st.ok()) {
+                    msg->error_text = utf8_to_wide(st.message);
+                    std::wstring low = msg->error_text;
+                    for (auto& ch : low) if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
+                    msg->is_disconnect = (low.find(L"not connected") != std::wstring::npos ||
+                                          low.find(L"disconnected") != std::wstring::npos);
+                }
+            }
+
+            if (!PostMessageW(target_hwnd, WM_APP_PANE_LOADED, is_left ? 1 : 0, reinterpret_cast<LPARAM>(msg))) {
+                delete msg;
+            }
+        }).detach();
+    }
+
+    void on_pane_loaded(PaneLoadedMsg* raw_msg) {
+        std::unique_ptr<PaneLoadedMsg> guard(raw_msg);
+        if (!raw_msg) return;
+        const bool is_left = raw_msg->is_left;
+        if (is_left) {
+            if (raw_msg->seq != left_nav_seq_) return;
+            left_loading_ = false;
+        } else {
+            if (raw_msg->seq != right_nav_seq_) return;
+            right_loading_ = false;
+        }
+
+        const auto& S10n = L10n();
+        auto& items = is_left ? left_items_ : right_items_;
+        HWND lv = is_left ? h_l_list_ : h_r_list_;
+        items.clear();
+
+        if (!raw_msg->ok) {
+            if (is_left) {
+                left_portable_valid_ = false;
+                left_footer_extra_ = S10n.fmt_path_missing;
+                populate_listview(h_l_list_, items);
+            } else {
+                right_portable_valid_ = false;
+                right_footer_extra_ = S10n.fmt_path_missing;
+                populate_listview(h_r_list_, items);
+            }
+            update_nav_buttons_state();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            set_status(raw_msg->error_text.empty() ? S10n.msg_phone_open_failed : raw_msg->error_text, true);
+            return;
+        }
+
+        std::wstring par = parent_dir_of(raw_msg->dir_path);
+        if (!par.empty()) {
+            PaneItem up;
+            up.is_parent_dir = true;
+            up.is_dir = true;
+            up.name = S10n.lv_parent_dir;
+            up.full_path = par;
+            up.size_str = L"<UP>";
+            up.modified_str = L"";
+            up.type_str = S10n.lv_parent_type;
+            items.push_back(std::move(up));
+        } else if (is_portable_path(raw_msg->dir_path) && raw_msg->dir_path.size() <= 6) {
+            PaneItem back_local;
+            back_local.is_parent_dir = true;
+            back_local.is_dir = true;
+            back_local.name = std::wstring(L"[..] ") + S10n.menu_back_to_local;
+            back_local.full_path = local_fallback_dir(is_left);
+            back_local.size_str = L"<LOC>";
+            back_local.modified_str = L"";
+            back_local.type_str = S10n.lv_parent_type;
+            items.push_back(std::move(back_local));
+        }
+
+        uint64_t matched_bytes = 0;
+        int matched_cnt = 0;
+        for (const auto& e : raw_msg->entries) {
+            PaneItem pi;
+            pi.is_dir = e.is_dir;
+            pi.name = e.name;
+            pi.full_path = e.full_path;
+            pi.size_str = e.size_str;
+            pi.modified_str = e.modified_str;
+            pi.type_str = e.type_str;
+            pi.ext_clean = e.ext_clean;
+            pi.file_size = e.file_size;
+            pi.modified_time = e.modified_time;
+            if (is_left && !e.is_dir) {
+                if (item_matches_current_options(e.name)) {
+                    pi.is_matched_highlight = true;
+                    matched_cnt++;
+                    matched_bytes += e.file_size;
+                }
+            }
+            items.push_back(std::move(pi));
+        }
+
+        if (is_left) {
+            left_portable_valid_ = true;
+            left_matched_in_view_ = matched_cnt;
+            if (left_show_matched_only_) {
+                left_footer_extra_ = std::wstring(S10n.fmt_pane_items_prefix) + std::to_wstring(raw_msg->entries.size())
+                                   + S10n.fmt_pane_items_suffix;
+            } else {
+                left_footer_extra_ = std::wstring(S10n.fmt_pane_items_prefix) + std::to_wstring(raw_msg->entries.size()) + S10n.fmt_pane_items_suffix
+                                   + S10n.fmt_pane_matched_prefix + std::to_wstring(matched_cnt)
+                                   + S10n.fmt_pane_matched_suffix
+                                   + L" (" + format_size_human(matched_bytes) + L")";
+            }
+        } else {
+            right_portable_valid_ = true;
+            right_footer_extra_ = std::wstring(S10n.fmt_pane_items_prefix) + std::to_wstring(raw_msg->entries.size()) + S10n.fmt_pane_items_suffix;
+            if (right_last_gathered_ > 0) {
+                right_footer_extra_ += std::wstring(S10n.fmt_pane_last_gathered) + std::to_wstring(right_last_gathered_);
+            }
+        }
+
+        populate_listview(lv, items);
+        update_nav_buttons_state();
+        update_phone_buttons_visual();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        if (raw_msg->from_nav) {
+            set_status(std::wstring(S10n.status_phone_dir_set) + raw_msg->dir_path);
+        } else {
+            set_status(S10n.status_ready);
+        }
+    }
+
+    void refresh_left_pane(bool from_nav = false) {
         left_items_.clear();
         left_matched_in_view_ = 0;
         const auto& S10n = L10n();
@@ -1131,18 +1439,28 @@ private:
         std::wstring norm = fg::normalize_dir_path(source_dir_);
         set_window_text_str(h_l_path_, source_dir_);
 
+        if (is_portable_path(norm)) {
+            start_portable_pane_load(true, norm, from_nav);
+            return;
+        }
+        left_portable_valid_ = false;
+        left_loading_ = false;
+
         std::error_code ec;
         if (norm.empty() || !fs::is_directory(norm, ec)) {
             left_footer_extra_ = S10n.fmt_path_missing;
             if (!left_show_matched_only_) {
                 populate_listview(h_l_list_, left_items_);
             }
+            update_phone_buttons_visual();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
+        left_last_local_dir_ = norm;
 
         if (left_show_matched_only_) {
             run_scan_worker(true);
+            update_phone_buttons_visual();
             return;
         }
 
@@ -1190,22 +1508,32 @@ private:
                            + S10n.fmt_pane_matched_suffix
                            + L" (" + format_size_human(matched_bytes) + L")";
         populate_listview(h_l_list_, left_items_);
+        update_phone_buttons_visual();
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 
-    void refresh_right_pane() {
+    void refresh_right_pane(bool from_nav = false) {
         right_items_.clear();
         const auto& S10n = L10n();
         std::wstring norm = fg::normalize_dir_path(target_dir_);
         set_window_text_str(h_r_path_, target_dir_);
 
+        if (is_portable_path(norm)) {
+            start_portable_pane_load(false, norm, from_nav);
+            return;
+        }
+        right_portable_valid_ = false;
+        right_loading_ = false;
+
         std::error_code ec;
         if (norm.empty() || !fs::is_directory(norm, ec)) {
             right_footer_extra_ = target_dir_.empty() ? L"" : std::wstring(S10n.fmt_path_missing);
             populate_listview(h_r_list_, right_items_);
+            update_phone_buttons_visual();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
+        right_last_local_dir_ = norm;
 
         std::wstring par = parent_dir_of(norm);
         if (!par.empty()) {
@@ -1242,6 +1570,7 @@ private:
             right_footer_extra_ += std::wstring(S10n.fmt_pane_last_gathered) + std::to_wstring(right_last_gathered_);
         }
         populate_listview(h_r_list_, right_items_);
+        update_phone_buttons_visual();
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 
@@ -1263,23 +1592,29 @@ private:
 
     void update_nav_buttons_state() {
         if (!gathering_ && !scanning_) {
-            bool l_valid = !source_dir_.empty() && fs::is_directory(source_dir_);
-            bool l_has_par = l_valid && !parent_dir_of(source_dir_).empty();
+            bool l_is_p = is_portable_path(source_dir_);
+            bool l_valid = !left_loading_ && is_dir_accessible(source_dir_, left_portable_valid_);
+            bool l_is_root_mtp = l_is_p && source_dir_.size() <= 6;
+            bool l_has_par = !left_loading_ && l_valid && (l_is_root_mtp || !parent_dir_of(source_dir_).empty());
             bool l_can_back = left_hist_idx_ > 0 && left_hist_idx_ < static_cast<int>(left_history_.size());
             bool l_can_fwd  = left_hist_idx_ >= 0 && (left_hist_idx_ + 1) < static_cast<int>(left_history_.size());
+            EnableWindow(h_l_phone_, TRUE);
             EnableWindow(h_l_browse_, TRUE);
-            EnableWindow(h_l_newdir_, l_valid);
+            EnableWindow(h_l_newdir_, l_valid && (!l_is_p || !parse_portable_path(source_dir_).storage_name.empty()));
             EnableWindow(h_l_open_,   l_valid);
             EnableWindow(h_l_back_,   l_can_back);
             EnableWindow(h_l_fwd_,    l_can_fwd);
             EnableWindow(h_l_up_,     l_has_par);
 
-            bool r_valid = !target_dir_.empty() && fs::is_directory(target_dir_);
-            bool r_has_par = r_valid && !parent_dir_of(target_dir_).empty();
+            bool r_is_p = is_portable_path(target_dir_);
+            bool r_valid = !right_loading_ && is_dir_accessible(target_dir_, right_portable_valid_);
+            bool r_is_root_mtp = r_is_p && target_dir_.size() <= 6;
+            bool r_has_par = !right_loading_ && r_valid && (r_is_root_mtp || !parent_dir_of(target_dir_).empty());
             bool r_can_back = right_hist_idx_ > 0 && right_hist_idx_ < static_cast<int>(right_history_.size());
             bool r_can_fwd  = right_hist_idx_ >= 0 && (right_hist_idx_ + 1) < static_cast<int>(right_history_.size());
+            EnableWindow(h_r_phone_, TRUE);
             EnableWindow(h_r_browse_, TRUE);
-            EnableWindow(h_r_newdir_, r_valid);
+            EnableWindow(h_r_newdir_, r_valid && (!r_is_p || !parse_portable_path(target_dir_).storage_name.empty()));
             EnableWindow(h_r_open_,   r_valid);
             EnableWindow(h_r_back_,   r_can_back);
             EnableWindow(h_r_fwd_,    r_can_fwd);
@@ -1289,24 +1624,47 @@ private:
 
     void navigate_source(const std::wstring& path, bool record_history = true) {
         std::wstring norm = fg::normalize_dir_path(path);
+        if (is_portable_path(norm)) {
+            if (!is_portable_path(path) && !source_dir_.empty() && !is_portable_path(source_dir_)) {
+                left_last_local_dir_ = source_dir_;
+            }
+            source_dir_ = norm;
+            if (record_history) push_history(left_history_, left_hist_idx_, norm);
+            set_window_text_str(h_l_path_, source_dir_);
+            refresh_left_pane(true);
+            update_nav_buttons_state();
+            return;
+        }
         std::error_code ec;
         if (norm.empty() || !fs::is_directory(norm, ec)) {
             set_status(L10n().status_source_missing, true);
             return;
         }
+        left_last_local_dir_ = norm;
         source_dir_ = norm;
         if (record_history) push_history(left_history_, left_hist_idx_, norm);
         set_window_text_str(h_l_path_, source_dir_);
         if (left_show_matched_only_) {
             run_scan_worker(true);
         } else {
-            refresh_left_pane();
+            refresh_left_pane(true);
         }
         update_nav_buttons_state();
     }
 
     void navigate_target(const std::wstring& path, bool record_history = true) {
         std::wstring norm = fg::normalize_dir_path(path);
+        if (is_portable_path(norm)) {
+            if (!is_portable_path(path) && !target_dir_.empty() && !is_portable_path(target_dir_)) {
+                right_last_local_dir_ = target_dir_;
+            }
+            target_dir_ = norm;
+            if (record_history) push_history(right_history_, right_hist_idx_, norm);
+            set_window_text_str(h_r_path_, target_dir_);
+            refresh_right_pane(true);
+            update_nav_buttons_state();
+            return;
+        }
         std::error_code ec;
         if (norm.empty() || !fs::is_directory(norm, ec)) {
             target_dir_ = path;
@@ -1315,19 +1673,152 @@ private:
             update_nav_buttons_state();
             return;
         }
+        right_last_local_dir_ = norm;
         target_dir_ = norm;
         if (record_history) push_history(right_history_, right_hist_idx_, norm);
         set_window_text_str(h_r_path_, target_dir_);
-        refresh_right_pane();
+        refresh_right_pane(true);
         update_nav_buttons_state();
+    }
+
+    void navigate_pane(bool is_left, const std::wstring& path, bool record_history) {
+        if (is_left) navigate_source(path, record_history);
+        else navigate_target(path, record_history);
+    }
+
+    void check_portable_disconnect_fallback() {
+        if (is_portable_path(source_dir_) && source_dir_.size() > 6 && !portable_directory_exists(source_dir_)) {
+            left_portable_valid_ = false;
+            std::wstring fallback = !left_last_local_dir_.empty() && fs::is_directory(left_last_local_dir_)
+                                        ? left_last_local_dir_ : get_known_folder_path(FOLDERID_Pictures);
+            if (fallback.empty()) fallback = L"C:\\";
+            navigate_source(fallback, false);
+            set_status(L10n().status_phone_disconnected_fallback, false, true);
+        }
+        if (is_portable_path(target_dir_) && target_dir_.size() > 6 && !portable_directory_exists(target_dir_)) {
+            right_portable_valid_ = false;
+            std::wstring fallback = !right_last_local_dir_.empty() && fs::is_directory(right_last_local_dir_)
+                                        ? right_last_local_dir_ : get_known_folder_path(FOLDERID_Pictures);
+            if (fallback.empty()) fallback = L"C:\\";
+            navigate_target(fallback, false);
+            set_status(L10n().status_phone_disconnected_fallback, false, true);
+        }
+    }
+
+    void on_device_change_refresh() {
+        invalidate_portable_device_cache();
+        refresh_connected_devices(false);
+        check_portable_disconnect_fallback();
+    }
+
+    void show_phone_storage_menu(bool is_left) {
+        hover_tooltip_.cancel_and_hide();
+        const auto& S10n = L10n();
+        refresh_connected_devices(false);
+
+        HMENU hMenu = CreatePopupMenu();
+        if (!hMenu) return;
+
+        struct MenuAction {
+            std::wstring target_path;
+            bool refresh_only = false;
+            bool back_to_local = false;
+            bool open_picker = false;
+        };
+        std::vector<MenuAction> actions;
+        constexpr UINT kBaseCmd = 20000;
+
+        auto add_item = [&](const std::wstring& label, MenuAction act, UINT flags = MF_STRING) {
+            UINT cmd = kBaseCmd + static_cast<UINT>(actions.size());
+            actions.push_back(std::move(act));
+            AppendMenuW(hMenu, flags, cmd, label.c_str());
+        };
+
+        bool any_phone = false;
+        bool any_removable = false;
+        for (const auto& d : connected_devices_) {
+            if (!d.is_removable_drive) any_phone = true;
+            else any_removable = true;
+        }
+
+        const bool is_en_menu = (active_lang_ == ActiveLang::En);
+        if (any_phone) {
+            AppendMenuW(hMenu, MF_STRING | MF_GRAYED, 0, S10n.menu_phone_connected_header);
+            for (const auto& d : connected_devices_) {
+                if (d.is_removable_drive) continue;
+                std::wstring dev_path = join_portable_path(L"mtp://", sanitize_portable_segment(d.friendly_name));
+                std::wstring lbl = (is_en_menu ? L"[Phone] " : L"[手机] ") + d.friendly_name;
+                add_item(lbl, MenuAction{dev_path, false, false, false});
+            }
+        } else {
+            AppendMenuW(hMenu, MF_STRING | MF_GRAYED, 0, S10n.menu_phone_none_detected);
+        }
+
+        if (any_removable) {
+            AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(hMenu, MF_STRING | MF_GRAYED, 0, S10n.menu_removable_drives_header);
+            for (const auto& d : connected_devices_) {
+                if (!d.is_removable_drive) continue;
+                std::wstring lbl = (is_en_menu ? L"[Drive] " : L"[磁盘] ") + d.friendly_name;
+                add_item(lbl, MenuAction{d.drive_root, false, false, false});
+            }
+        }
+
+        std::wstring cur = trim_ws(get_window_text_str(is_left ? h_l_path_ : h_r_path_));
+        if (is_portable_path(cur)) {
+            AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+            add_item(S10n.menu_back_to_local, MenuAction{L"", false, true, false});
+        }
+
+        AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+        add_item(is_en_menu ? L"Browse Phone Folders..." : L"浏览手机目录...",
+                 MenuAction{L"", false, false, true});
+        add_item(S10n.menu_refresh_devices, MenuAction{L"", true, false, false});
+
+        RECT br{};
+        GetWindowRect(is_left ? h_l_phone_ : h_r_phone_, &br);
+        UINT cmd = TrackPopupMenuEx(hMenu, TPM_RIGHTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                                    br.right, br.bottom + S(2), hwnd_, nullptr);
+        DestroyMenu(hMenu);
+
+        if (cmd < kBaseCmd) return;
+        size_t idx = static_cast<size_t>(cmd - kBaseCmd);
+        if (idx >= actions.size()) return;
+        const auto& act = actions[idx];
+
+        if (act.refresh_only) {
+            invalidate_portable_device_cache();
+            refresh_connected_devices(true);
+            if (is_left && is_portable_path(source_dir_)) refresh_left_pane();
+            if (!is_left && is_portable_path(target_dir_)) refresh_right_pane();
+            set_status(S10n.status_dir_refreshed);
+            return;
+        }
+        if (act.back_to_local) {
+            std::wstring fb = is_left ? left_last_local_dir_ : right_last_local_dir_;
+            if (fb.empty() || !fs::is_directory(fb)) fb = get_known_folder_path(FOLDERID_Pictures);
+            if (fb.empty() || !fs::is_directory(fb)) fb = L"C:\\";
+            navigate_pane(is_left, fb, true);
+            return;
+        }
+        if (act.open_picker) {
+            std::wstring picked;
+            std::wstring title = is_left ? S10n.dlg_pick_source : S10n.dlg_pick_target;
+            if (pick_storage_folder_dialog(hwnd_, dpi_, title, cur, true, picked, active_lang_)) {
+                navigate_pane(is_left, picked, true);
+            }
+            return;
+        }
+        if (!act.target_path.empty()) {
+            navigate_pane(is_left, act.target_path, true);
+        }
     }
 
     void nav_left_back() {
         if (left_hist_idx_ <= 0 || left_hist_idx_ >= static_cast<int>(left_history_.size())) return;
         int target_idx = left_hist_idx_ - 1;
         while (target_idx >= 0) {
-            std::error_code ec;
-            if (fs::is_directory(left_history_[target_idx], ec)) {
+            if (is_portable_path(left_history_[target_idx]) || fs::is_directory(left_history_[target_idx])) {
                 left_hist_idx_ = target_idx;
                 navigate_source(left_history_[target_idx], false);
                 return;
@@ -1341,8 +1832,7 @@ private:
         if (left_hist_idx_ < 0 || (left_hist_idx_ + 1) >= static_cast<int>(left_history_.size())) return;
         int target_idx = left_hist_idx_ + 1;
         while (target_idx < static_cast<int>(left_history_.size())) {
-            std::error_code ec;
-            if (fs::is_directory(left_history_[target_idx], ec)) {
+            if (is_portable_path(left_history_[target_idx]) || fs::is_directory(left_history_[target_idx])) {
                 left_hist_idx_ = target_idx;
                 navigate_source(left_history_[target_idx], false);
                 return;
@@ -1356,8 +1846,7 @@ private:
         if (right_hist_idx_ <= 0 || right_hist_idx_ >= static_cast<int>(right_history_.size())) return;
         int target_idx = right_hist_idx_ - 1;
         while (target_idx >= 0) {
-            std::error_code ec;
-            if (fs::is_directory(right_history_[target_idx], ec)) {
+            if (is_portable_path(right_history_[target_idx]) || fs::is_directory(right_history_[target_idx])) {
                 right_hist_idx_ = target_idx;
                 navigate_target(right_history_[target_idx], false);
                 return;
@@ -1371,8 +1860,7 @@ private:
         if (right_hist_idx_ < 0 || (right_hist_idx_ + 1) >= static_cast<int>(right_history_.size())) return;
         int target_idx = right_hist_idx_ + 1;
         while (target_idx < static_cast<int>(right_history_.size())) {
-            std::error_code ec;
-            if (fs::is_directory(right_history_[target_idx], ec)) {
+            if (is_portable_path(right_history_[target_idx]) || fs::is_directory(right_history_[target_idx])) {
                 right_hist_idx_ = target_idx;
                 navigate_target(right_history_[target_idx], false);
                 return;
@@ -1405,8 +1893,8 @@ private:
         EnableWindow(h_l_path_, !busy);
         EnableWindow(h_r_path_, !busy);
         if (busy) {
-            for (HWND b : {h_l_browse_, h_l_newdir_, h_l_open_, h_l_back_, h_l_fwd_, h_l_up_,
-                           h_r_browse_, h_r_newdir_, h_r_open_, h_r_back_, h_r_fwd_, h_r_up_}) {
+            for (HWND b : {h_l_phone_, h_l_browse_, h_l_newdir_, h_l_open_, h_l_back_, h_l_fwd_, h_l_up_,
+                           h_r_phone_, h_r_browse_, h_r_newdir_, h_r_open_, h_r_back_, h_r_fwd_, h_r_up_}) {
                 EnableWindow(b, FALSE);
             }
         } else {
@@ -1467,7 +1955,9 @@ private:
         set_busy_ui(true);
         set_status(S10n.status_scanning);
 
-        worker_thread_ = std::thread([this, opt = std::move(opt), populate_left_preview]() {
+        ActiveLang ui_lang_snap = active_lang_;
+        worker_thread_ = std::thread([this, opt = std::move(opt), populate_left_preview, ui_lang_snap]() {
+            CoInitializeEx(nullptr, COINIT_MULTITHREADED);
             ScanSummary sum;
             Status st = scan_matched_files(opt, sum, nullptr, &cancel_flag_);
             auto* msg = new ScanDoneMsg();
@@ -1476,8 +1966,9 @@ private:
             msg->summary = std::move(sum);
             msg->populate_left_preview = populate_left_preview;
             if (!st.ok() && !msg->cancelled) {
-                if (st.code == StatusCode::SourceNotFound) msg->error_msg = L10n().status_source_missing;
-                else msg->error_msg = L10n().status_error_io;
+                const auto& SL = get_strings(ui_lang_snap);
+                if (st.code == StatusCode::SourceNotFound) msg->error_msg = SL.status_source_missing;
+                else msg->error_msg = SL.status_error_io;
             }
             if (!PostMessageW(hwnd_, WM_APP_SCAN_DONE, 0, reinterpret_cast<LPARAM>(msg))) {
                 delete msg;
@@ -1582,7 +2073,8 @@ private:
         }
 
         std::error_code ec;
-        if (!fs::is_directory(src, ec)) {
+        bool src_exists = is_portable_path(src) ? portable_directory_exists(src) : fs::is_directory(src, ec);
+        if (!src_exists) {
             set_status(S10n.status_source_missing, true);
             return;
         }
@@ -1614,6 +2106,7 @@ private:
         InvalidateRect(hwnd_, nullptr, FALSE);
 
         worker_thread_ = std::thread([this, opt = std::move(opt)]() {
+            CoInitializeEx(nullptr, COINIT_MULTITHREADED);
             GatherResult res;
             ProgressCallback cb = [this](const ProgressInfo& pi) -> bool {
                 if (cancel_flag_) return false;
@@ -1642,7 +2135,7 @@ private:
         std::unique_ptr<GatherDoneMsg> guard(dm);
         if (worker_thread_.joinable()) worker_thread_.join();
         gathering_ = false;
-        set_busy_ui(true);
+        set_busy_ui(false);
 
         const auto& S10n = L10n();
         if (!dm) return;
@@ -1865,7 +2358,37 @@ private:
         hover_tooltip_.cancel_and_hide();
         const auto& S10n = L10n();
         std::wstring dir = trim_ws(base_dir);
-        if (dir.empty() || !fs::is_directory(dir)) {
+        if (is_portable_path(dir)) {
+            PortablePathParts pp = parse_portable_path(dir);
+            if (!pp.valid || pp.is_root || pp.storage_name.empty() || !portable_directory_exists(dir)) {
+                show_flat_message_dialog(hwnd_, dpi_, S10n.dlg_err_title, S10n.err_phone_create_in_root,
+                                         DialogAccent::Warning, active_lang_);
+                return;
+            }
+            std::wstring name;
+            if (!show_flat_input_dialog(hwnd_, dpi_, S10n.dlg_new_folder_title,
+                                        S10n.dlg_new_folder_prompt, name, active_lang_)) {
+                return;
+            }
+            name = trim_ws(name);
+            if (name.empty() || name.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos) {
+                show_flat_message_dialog(hwnd_, dpi_, S10n.dlg_err_title, S10n.status_new_folder_fail,
+                                         DialogAccent::Error, active_lang_);
+                return;
+            }
+            std::wstring np = join_portable_path(dir, name);
+            std::wstring err;
+            if (portable_create_directory(np, &err)) {
+                set_status(std::wstring(S10n.status_phone_created_dir) + np);
+            } else {
+                show_flat_message_dialog(hwnd_, dpi_, S10n.dlg_err_title,
+                                         err.empty() ? std::wstring(S10n.status_new_folder_fail) : err,
+                                         DialogAccent::Error, active_lang_);
+            }
+            return;
+        }
+        std::error_code ec;
+        if (dir.empty() || !fs::is_directory(dir, ec)) {
             show_flat_message_dialog(hwnd_, dpi_, S10n.dlg_err_title, S10n.status_target_created_fail,
                                      DialogAccent::Error, active_lang_);
             return;
@@ -1882,7 +2405,6 @@ private:
             return;
         }
         fs::path np = fs::path(dir) / name;
-        std::error_code ec;
         if (fs::create_directory(np, ec) && !ec) {
             set_status(std::wstring(S10n.status_new_folder_ok) + np.wstring());
         } else {
@@ -2004,9 +2526,10 @@ private:
             RECT dot{px + S(2), pane_hdr_y + S(8), px + S(2) + dot_sz, pane_hdr_y + S(8) + dot_sz};
             FillRectColor(hdc, dot, active ? Palette::Blue : Palette::Muted);
 
+            const bool is_en_paint = (active_lang_ == ActiveLang::En);
             SelectObject(hdc, font_ui_);
             SetTextColor(hdc, active ? Palette::Dark : Palette::Text);
-            RECT tr{px + S(15), pane_hdr_y + S(3), px + pane_w, pane_hdr_y + pane_hdr_h};
+            RECT tr{px + S(15), pane_hdr_y + S(3), px + pane_w - S(is_en_paint ? 112 : 84) - S(6), pane_hdr_y + pane_hdr_h};
             DrawTextW(hdc, title, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         };
 
@@ -2123,6 +2646,9 @@ private:
                 for (HWND c : {h_btn_lang_, h_btn_about_, h_l_list_, h_r_list_, h_l_path_, h_r_path_}) {
                     if (c) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(font_ui_), TRUE);
                 }
+                for (HWND c : {h_l_phone_, h_r_phone_}) {
+                    if (c) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(font_small_), TRUE);
+                }
                 for (HWND lv : {h_l_list_, h_r_list_}) {
                     if (lv) {
                         HWND hdr = reinterpret_cast<HWND>(SendMessageW(lv, LVM_GETHEADER, 0, 0));
@@ -2160,7 +2686,7 @@ private:
             case WM_MEASUREITEM: {
                 auto* mis = reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
                 if (mis && mis->CtlType == ODT_BUTTON) {
-                    mis->itemHeight = S(30);
+                    mis->itemHeight = (mis->CtlID == IDC_L_PHONE || mis->CtlID == IDC_R_PHONE) ? S(22) : S(30);
                 }
                 return TRUE;
             }
@@ -2172,6 +2698,8 @@ private:
                         const auto& st = btn_states_[dis->CtlID];
                         if (st.icon != IconKind::None) {
                             draw_icon_button(*dis, st, dpi_);
+                        } else if (dis->CtlID == IDC_L_PHONE || dis->CtlID == IDC_R_PHONE) {
+                            draw_flat_button(*dis, st, font_small_);
                         } else {
                             HFONT fnt = (dis->CtlID == IDC_BTN_START) ? font_bold_ : font_ui_;
                             draw_flat_button(*dis, st, fnt);
@@ -2329,22 +2857,38 @@ private:
                     return 0;
                 }
 
-                // Left pane controls (Source) — 浏览、新建、打开、返回到、前进到、返回上一级
+                // Left pane controls (Source) — 手机存储、浏览、新建、打开、返回到、前进到、返回上一级
+                if (id == IDC_L_PHONE && code == BN_CLICKED) {
+                    show_phone_storage_menu(true);
+                    return 0;
+                }
                 if (id == IDC_L_BROWSE && code == BN_CLICKED) {
                     std::wstring cur = trim_ws(get_window_text_str(h_l_path_));
-                    std::wstring d = pick_folder_dialog(hwnd, S10n.dlg_pick_source, cur);
+                    refresh_connected_devices(false);
+                    std::wstring d;
+                    if (has_connected_phone_ || is_portable_path(cur)) {
+                        pick_storage_folder_dialog(hwnd, dpi_, S10n.dlg_pick_source, cur, is_portable_path(cur), d, active_lang_);
+                    } else {
+                        d = pick_folder_dialog(hwnd, S10n.dlg_pick_source, cur);
+                    }
                     if (!d.empty()) navigate_source(d);
                     return 0;
                 }
                 if (id == IDC_L_NEWDIR && code == BN_CLICKED) {
                     create_new_folder_in(get_window_text_str(h_l_path_));
-                    refresh_left_pane();
+                    if (!is_portable_path(get_window_text_str(h_l_path_))) refresh_left_pane();
+                    else {
+                        auto cur = fg::normalize_dir_path(get_window_text_str(h_l_path_));
+                        start_portable_pane_load(true, cur, false);
+                    }
                     return 0;
                 }
                 if (id == IDC_L_OPEN && code == BN_CLICKED) {
                     std::wstring p = trim_ws(get_window_text_str(h_l_path_));
-                    if (!p.empty() && fs::is_directory(p)) open_folder_in_explorer(p);
-                    else set_status(S10n.status_source_missing, false, true);
+                    if (!p.empty() && open_any_path_in_explorer(hwnd, p)) {
+                        return 0;
+                    }
+                    set_status(is_portable_path(p) ? S10n.tip_open_phone_in_explorer : S10n.status_source_missing, false, true);
                     return 0;
                 }
                 if (id == IDC_L_BACK && code == BN_CLICKED) {
@@ -2356,27 +2900,45 @@ private:
                     return 0;
                 }
                 if (id == IDC_L_UP && code == BN_CLICKED) {
-                    std::wstring p = parent_dir_of(get_window_text_str(h_l_path_));
+                    std::wstring cur = get_window_text_str(h_l_path_);
+                    std::wstring p = (is_portable_path(cur) && trim_ws(cur).size() <= 6)
+                                         ? local_fallback_dir(true) : parent_dir_of(cur);
                     if (!p.empty()) navigate_source(p);
                     return 0;
                 }
 
-                // Right pane controls (Target) — 浏览、新建、打开、返回到、前进到、返回上一级
+                // Right pane controls (Target) — 手机存储、浏览、新建、打开、返回到、前进到、返回上一级
+                if (id == IDC_R_PHONE && code == BN_CLICKED) {
+                    show_phone_storage_menu(false);
+                    return 0;
+                }
                 if (id == IDC_R_BROWSE && code == BN_CLICKED) {
                     std::wstring cur = trim_ws(get_window_text_str(h_r_path_));
-                    std::wstring d = pick_folder_dialog(hwnd, S10n.dlg_pick_target, cur);
+                    refresh_connected_devices(false);
+                    std::wstring d;
+                    if (has_connected_phone_ || is_portable_path(cur)) {
+                        pick_storage_folder_dialog(hwnd, dpi_, S10n.dlg_pick_target, cur, is_portable_path(cur), d, active_lang_);
+                    } else {
+                        d = pick_folder_dialog(hwnd, S10n.dlg_pick_target, cur);
+                    }
                     if (!d.empty()) navigate_target(d);
                     return 0;
                 }
                 if (id == IDC_R_NEWDIR && code == BN_CLICKED) {
                     create_new_folder_in(get_window_text_str(h_r_path_));
-                    refresh_right_pane();
+                    if (!is_portable_path(get_window_text_str(h_r_path_))) refresh_right_pane();
+                    else {
+                        auto cur = fg::normalize_dir_path(get_window_text_str(h_r_path_));
+                        start_portable_pane_load(false, cur, false);
+                    }
                     return 0;
                 }
                 if (id == IDC_R_OPEN && code == BN_CLICKED) {
                     std::wstring p = trim_ws(get_window_text_str(h_r_path_));
-                    if (!p.empty() && fs::is_directory(p)) open_folder_in_explorer(p);
-                    else set_status(S10n.status_open_target_fail, false, true);
+                    if (!p.empty() && open_any_path_in_explorer(hwnd, p)) {
+                        return 0;
+                    }
+                    set_status(is_portable_path(p) ? S10n.tip_open_phone_in_explorer : S10n.status_open_target_fail, false, true);
                     return 0;
                 }
                 if (id == IDC_R_BACK && code == BN_CLICKED) {
@@ -2388,15 +2950,19 @@ private:
                     return 0;
                 }
                 if (id == IDC_R_UP && code == BN_CLICKED) {
-                    std::wstring p = parent_dir_of(get_window_text_str(h_r_path_));
+                    std::wstring cur = get_window_text_str(h_r_path_);
+                    std::wstring p = (is_portable_path(cur) && trim_ws(cur).size() <= 6)
+                                         ? local_fallback_dir(false) : parent_dir_of(cur);
                     if (!p.empty()) navigate_target(p);
                     return 0;
                 }
 
                 // Middle vertical rail: →、←、⇄、↻
                 if (id == IDC_RAIL_REFRESH && code == BN_CLICKED) {
-                    source_dir_ = get_window_text_str(h_l_path_);
-                    target_dir_ = get_window_text_str(h_r_path_);
+                    invalidate_portable_device_cache();
+                    refresh_connected_devices(false);
+                    source_dir_ = trim_ws(get_window_text_str(h_l_path_));
+                    target_dir_ = trim_ws(get_window_text_str(h_r_path_));
                     refresh_left_pane();
                     refresh_right_pane();
                     update_nav_buttons_state();
@@ -2451,14 +3017,14 @@ private:
                 if (id == IDC_R_PATH && code == EN_SETFOCUS) { active_pane_ = 1; InvalidateRect(hwnd, nullptr, FALSE); }
                 if (id == IDC_L_PATH && code == EN_KILLFOCUS) {
                     std::wstring p = trim_ws(get_window_text_str(h_l_path_));
-                    if (!p.empty() && !is_same_path(p, source_dir_) && fs::is_directory(p)) {
+                    if (!p.empty() && !is_same_path(p, source_dir_) && (is_portable_path(p) || fs::is_directory(p))) {
                         navigate_source(p);
                     }
                     return 0;
                 }
                 if (id == IDC_R_PATH && code == EN_KILLFOCUS) {
                     std::wstring p = trim_ws(get_window_text_str(h_r_path_));
-                    if (!p.empty() && !is_same_path(p, target_dir_) && fs::is_directory(p)) {
+                    if (!p.empty() && !is_same_path(p, target_dir_) && (is_portable_path(p) || fs::is_directory(p))) {
                         navigate_target(p);
                     }
                     return 0;
@@ -2469,6 +3035,22 @@ private:
             case WM_ACTIVATE:
                 if (LOWORD(wp) == WA_INACTIVE) {
                     hover_tooltip_.cancel_and_hide();
+                } else if (LOWORD(wp) == WA_ACTIVE) {
+                    refresh_connected_devices(false);
+                }
+                break;
+
+            case WM_DEVICECHANGE:
+                if (wp == DBT_DEVICEARRIVAL || wp == DBT_DEVICEREMOVECOMPLETE || wp == DBT_DEVNODES_CHANGED) {
+                    SetTimer(hwnd, kTimerDeviceRefresh, 900, nullptr);
+                }
+                break;
+
+            case WM_TIMER:
+                if (wp == kTimerDeviceRefresh) {
+                    KillTimer(hwnd, kTimerDeviceRefresh);
+                    on_device_change_refresh();
+                    return 0;
                 }
                 break;
 
@@ -2476,10 +3058,14 @@ private:
                 HWND f = GetFocus();
                 if (wp == VK_BACK && (f == h_l_list_ || f == h_r_list_)) {
                     if (f == h_l_list_) {
-                        std::wstring p = parent_dir_of(get_window_text_str(h_l_path_));
+                        std::wstring cur = get_window_text_str(h_l_path_);
+                        std::wstring p = (is_portable_path(cur) && trim_ws(cur).size() <= 6)
+                                             ? local_fallback_dir(true) : parent_dir_of(cur);
                         if (!p.empty()) navigate_source(p);
                     } else {
-                        std::wstring p = parent_dir_of(get_window_text_str(h_r_path_));
+                        std::wstring cur = get_window_text_str(h_r_path_);
+                        std::wstring p = (is_portable_path(cur) && trim_ws(cur).size() <= 6)
+                                             ? local_fallback_dir(false) : parent_dir_of(cur);
                         if (!p.empty()) navigate_target(p);
                     }
                     return 0;
@@ -2521,6 +3107,10 @@ private:
                 return 0;
             }
 
+            case WM_APP_PANE_LOADED:
+                on_pane_loaded(reinterpret_cast<PaneLoadedMsg*>(lp));
+                return 0;
+
             case WM_APP_SCAN_DONE:
                 on_scan_done(reinterpret_cast<ScanDoneMsg*>(lp));
                 return 0;
@@ -2546,7 +3136,11 @@ private:
                 return 0;
 
             case WM_DESTROY:
+                KillTimer(hwnd, kTimerDeviceRefresh);
+                if (h_dev_notify_wpd_) { UnregisterDeviceNotification(h_dev_notify_wpd_); h_dev_notify_wpd_ = nullptr; }
+                if (h_dev_notify_usb_) { UnregisterDeviceNotification(h_dev_notify_usb_); h_dev_notify_usb_ = nullptr; }
                 hover_tooltip_.destroy();
+                shutdown_portable_devices();
                 if (font_ui_) DeleteObject(font_ui_);
                 if (font_bold_) DeleteObject(font_bold_);
                 if (font_title_) DeleteObject(font_title_);

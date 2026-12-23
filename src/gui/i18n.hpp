@@ -88,6 +88,7 @@ struct LangStrings {
     // Dual panes & middle vertical rail
     const wchar_t* pane_source_title;
     const wchar_t* pane_target_title;
+    const wchar_t* btn_phone_storage;
     const wchar_t* tip_browse_folder;
     const wchar_t* tip_new_folder;
     const wchar_t* tip_open_explorer;
@@ -99,6 +100,30 @@ struct LangStrings {
     const wchar_t* tip_send_right_to_left;
     const wchar_t* tip_same_dir_rail;
     const wchar_t* tip_refresh_both;
+
+    // Portable phone storage menu & picker
+    const wchar_t* menu_phone_connected_header;
+    const wchar_t* menu_phone_none_detected;
+    const wchar_t* menu_removable_drives_header;
+    const wchar_t* menu_back_to_local;
+    const wchar_t* menu_refresh_devices;
+    const wchar_t* dlg_storage_picker_title;
+    const wchar_t* tab_local_pc;
+    const wchar_t* tab_phone_storage;
+    const wchar_t* btn_pick_windows_folder;
+    const wchar_t* lbl_phone_select_prompt;
+    const wchar_t* msg_no_phone_connected;
+    const wchar_t* msg_phone_open_failed;
+    const wchar_t* status_reading_phone;
+    const wchar_t* status_phone_connected;
+    const wchar_t* status_phone_disconnected_fallback;
+    const wchar_t* status_phone_dir_set;
+    const wchar_t* status_phone_created_dir;
+    const wchar_t* err_phone_create_in_root;
+    const wchar_t* lv_phone_device;
+    const wchar_t* lv_phone_storage;
+    const wchar_t* lv_connected_devices;
+    const wchar_t* tip_open_phone_in_explorer;
 
     // ListView columns & item type labels
     const wchar_t* col_name;
