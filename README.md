@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-0.1.1-blue.svg)](https://github.com/bg2foa/FileGather/releases)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](https://github.com/bg2foa/FileGather/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20x86-lightgrey.svg)](#)
 [![Language](https://img.shields.io/badge/language-C%2B%2B17-00599C.svg)](#)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
@@ -22,7 +22,7 @@
   - **安全边界**：当目标目录位于来源目录内部时自动跳过目标子树防死循环；当来源与目标相同时自动跳过已位于目标目录的文件防止自覆盖；支持移动后自动清理来源子目录中的空文件夹、跳过同名同大小文件以及运行中安全取消。
 - **极简扁平化 3:2 固定界面与中英双语切换**：以黑白蓝三色为主，仅警告、报错与停止操作使用红色点缀；固定 3:2 宽高比且不可缩放、无最大化按钮；默认简体中文，支持通过右上角「语言」下拉菜单在「跟随系统 / Follow System」「简体中文, [Chinese (Simplified)]」「English, [English]」之间即时切换并持久化偏好，完整覆盖主界面、选项弹窗、关于页与日志的中英本地化；左右双栏白底列表（支持点击列标题按名称、大小、修改时间、类型排序），路径输入框配备 6 个等大正方形图标按钮（浏览、新建、在资源管理器中打开、返回到、前进到、返回上一级）并提供扁平悬停文字提示；右上角「文件归集选项」（白底蓝框蓝字）与「开始文件归集」按钮严格等大；「关于」页下方信息与软件图标中轴线对齐并提供可点击的 GitHub 仓库超链接；底部左状态栏与右进度条清晰分离。
 - **双发行形态（x64 / x86 原生静态编译）**：
-  - **安装版（`build/x64/FileGather-Setup-x64.exe` / `build/x86/FileGather-Setup-x86.exe`）**：支持安装到自定义目录（默认 `C:\Program Files\FileGather` 或 `Program Files (x86)\FileGather`），内置版本比对安装判断逻辑（同版本/更高版本自动拦截、运行中提示关闭并安装、升级复用原路径）、开始菜单与桌面快捷方式、文件夹右键菜单「使用文件归集器打开为来源目录」以及标准卸载程序。
+  - **安装版（`build/x64/FileGather-Setup-x64.exe` / `build/x86/FileGather-Setup-x86.exe`）**：默认安装路径为 `C:\Program Files\bg2foa-tools\FileGather`；通过「浏览...」按钮自定义目录时自动安装至 `自定义目录\bg2foa-tools\FileGather`，直接在输入框修改路径时按输入内容原样安装不作改变。内置版本比对安装判断逻辑（同版本/更高版本自动拦截、运行中提示关闭并安装、自定义路径升级复用原路径）、开始菜单与桌面快捷方式、文件夹右键菜单「使用文件归集器打开为来源目录」以及标准卸载程序（卸载后若 `bg2foa-tools` 目录已空则自动清理，不影响同目录其他工具）。
   - **单文件免安装版（`build/x64/FileGather-x64.exe` / `build/x86/FileGather-x86.exe`）**：单文件绿色免安装运行，覆盖全部核心 GUI 与 CLI 归集功能，不写入系统安装与右键注册表。
 - **图形界面与命令行双模式**：无参数启动进入 GUI，同时提供 `gather` 与 `scan` 命令行子命令（支持 `--json` 输出），方便批处理与脚本集成。
 

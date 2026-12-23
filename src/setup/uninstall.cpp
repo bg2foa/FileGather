@@ -6,6 +6,8 @@
 #include <shellapi.h>
 #include <tlhelp32.h>
 
+#include "install_path.hpp"
+
 #include <algorithm>
 #include <filesystem>
 #include <string>
@@ -71,7 +73,13 @@ void close_running_fg() {
 }
 
 void spawn_delayed_self_delete(const std::wstring& install_dir) {
-    std::wstring cmd = L"cmd.exe /c ping 127.0.0.1 -n 2 >nul & rd /s /q \"" + install_dir + L"\"";
+    std::wstring clean_dir = fg::setup_path::strip_trailing_sep(install_dir);
+    std::wstring cmd = L"cmd.exe /c ping 127.0.0.1 -n 2 >nul & rd /s /q \"" + clean_dir + L"\"";
+    std::wstring suite_parent = fg::setup_path::bg2foa_suite_parent_dir(clean_dir);
+    if (!suite_parent.empty()) {
+        // rd without /s removes bg2foa-tools only when completely empty (safe if sibling tools exist)
+        cmd += L" & rd \"" + suite_parent + L"\" 2>nul";
+    }
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESHOWWINDOW;

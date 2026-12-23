@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-[![Version](https://img.shields.io/badge/version-0.1.1-blue.svg)](https://github.com/bg2foa/FileGather/releases)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)](https://github.com/bg2foa/FileGather/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%2F%20x86-lightgrey.svg)](#)
 [![Language](https://img.shields.io/badge/language-C%2B%2B17-00599C.svg)](#)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
@@ -22,7 +22,7 @@
   - **Boundary Safeguards**: Automatically skips the target subtree when target lies inside source to prevent infinite loops; skips files already residing in target when source equals target; optionally cleans up empty subdirectories after moving, skips same-name same-size files, and supports safe mid-operation cancellation.
 - **Minimalist Flat 3:2 Fixed Window and Bilingual UI**: Strictly black, white, and blue palette (red reserved for warnings, errors, and Stop), fixed non-resizable 3:2 window without a maximize button, defaulting to Simplified Chinese with live switching via the **Language** menu between **Follow System**, **简体中文, [Chinese (Simplified)]**, and **English, [English]** (persisted per user across sessions) across the main window, dialogs, and exported logs. Features pure-white dual-pane lists with regular fonts and Windows-style clickable column sorting (`Name`, `Size`, `Date Modified`, `Type`), 6 equal square path-bar icon buttons (Browse, New Folder, Open in Explorer, Back, Forward, Up One Level) with custom flat hover tooltips, equal-sized **Options** and **Start Gather** buttons at top-right, an **About** dialog aligned to the app icon centerline with a clickable GitHub repository link, and a split bottom bar (status on left, progress bar on right).
 - **Dual Distribution (Native x64 and x86 Static Builds)**:
-  - **Installer (`build/x64/FileGather-Setup-x64.exe` / `build/x86/FileGather-Setup-x86.exe`)**: Supports custom install location (defaults to `C:\Program Files\FileGather` or `Program Files (x86)\FileGather`), SemVer-based install judgment (blocks same/newer installed versions, prompts to close running instances, preserves previous install path on upgrade), Start Menu and Desktop shortcuts, Windows folder context menu, and a standard uninstaller.
+  - **Installer (`build/x64/FileGather-Setup-x64.exe` / `build/x86/FileGather-Setup-x86.exe`)**: Defaults to `C:\Program Files\bg2foa-tools\FileGather`; selecting a custom directory via the **Browse...** button automatically installs into `<custom_dir>\bg2foa-tools\FileGather`, while editing the path input box directly installs to the exact path entered without alteration. Includes SemVer-based install judgment (blocks same/newer installed versions, prompts to close running instances, preserves custom install path on upgrade), Start Menu and Desktop shortcuts, Windows folder context menu, and a standard uninstaller (automatically removes an empty `bg2foa-tools` folder without affecting other tools).
   - **Portable Single-File (`build/x64/FileGather-x64.exe` / `build/x86/FileGather-x86.exe`)**: Standalone single-file executables covering full GUI and CLI gathering features without touching HKLM installation or shell registry keys.
 
 ---

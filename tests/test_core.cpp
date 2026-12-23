@@ -1,5 +1,7 @@
 #include "../src/core/gather.hpp"
 #include "../src/core/portable_device.hpp"
+#include "../src/core/types.hpp"
+#include "../src/setup/install_path.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -236,6 +238,86 @@ void test_portable_path_and_device_apis() {
     shutdown_portable_devices();
 }
 
+void test_setup_install_path_rules() {
+    namespace sp = fg::setup_path;
+
+    check(std::string(kVersionString) == "0.2.0", "version string is 0.2.0");
+
+    // Default install path -> C:\Program Files\bg2foa-tools\FileGather
+    check(sp::make_default_install_dir(L"C:\\Program Files") == L"C:\\Program Files\\bg2foa-tools\\FileGather",
+          "default install dir standard");
+    check(sp::make_default_install_dir(L"C:\\Program Files\\") == L"C:\\Program Files\\bg2foa-tools\\FileGather",
+          "default install dir trailing slash");
+    check(sp::make_default_install_dir(L"D:\\") == L"D:\\bg2foa-tools\\FileGather",
+          "default install dir drive root");
+    check(sp::make_default_install_dir(L"") == L"C:\\Program Files\\bg2foa-tools\\FileGather",
+          "default install dir empty fallback");
+
+    // Browse-folder custom path -> <selected>\bg2foa-tools\FileGather
+    check(sp::build_browse_install_dir(L"D:\\Tools") == L"D:\\Tools\\bg2foa-tools\\FileGather",
+          "browse normal folder appends suite and app");
+    check(sp::build_browse_install_dir(L"D:\\Tools\\") == L"D:\\Tools\\bg2foa-tools\\FileGather",
+          "browse folder with trailing slash");
+    check(sp::build_browse_install_dir(L"D:\\") == L"D:\\bg2foa-tools\\FileGather",
+          "browse drive root");
+    check(sp::build_browse_install_dir(L"D:/MyApps/Sub/") == L"D:\\MyApps\\Sub\\bg2foa-tools\\FileGather",
+          "browse forward slashes normalized");
+    check(sp::build_browse_install_dir(L"D:\\Apps\\bg2foa-tools") == L"D:\\Apps\\bg2foa-tools\\FileGather",
+          "browse bg2foa-tools appends FileGather");
+    check(sp::build_browse_install_dir(L"D:\\Apps\\bg2foa-tools\\") == L"D:\\Apps\\bg2foa-tools\\FileGather",
+          "browse bg2foa-tools trailing slash appends FileGather");
+    check(sp::build_browse_install_dir(L"D:\\Apps\\BG2FOA-TOOLS") == L"D:\\Apps\\BG2FOA-TOOLS\\FileGather",
+          "browse BG2FOA-TOOLS case-insensitive");
+    check(sp::build_browse_install_dir(L"D:\\Apps\\bg2foa-tools\\FileGather") == L"D:\\Apps\\bg2foa-tools\\FileGather",
+          "browse exact suite\\app does not double-append");
+    check(sp::build_browse_install_dir(L"D:\\Apps\\bg2foa-tools\\FileGather\\") == L"D:\\Apps\\bg2foa-tools\\FileGather",
+          "browse exact suite\\app trailing slash does not double-append");
+    check(sp::build_browse_install_dir(L"D:\\Apps\\BG2FOA-TOOLS\\filegather") == L"D:\\Apps\\BG2FOA-TOOLS\\filegather",
+          "browse exact suite\\app case-insensitive");
+    check(sp::build_browse_install_dir(L"D:\\mybg2foa-tools") == L"D:\\mybg2foa-tools\\bg2foa-tools\\FileGather",
+          "browse partial name match still appends full suite");
+    check(sp::build_browse_install_dir(L"D:\\Apps\\FileGather") == L"D:\\Apps\\FileGather\\bg2foa-tools\\FileGather",
+          "browse FileGather without suite appends suite\\FileGather");
+    check(sp::build_browse_install_dir(L"\\\\server\\share") == L"\\\\server\\share\\bg2foa-tools\\FileGather",
+          "browse UNC path");
+    check(sp::build_browse_install_dir(L"   ") == L"",
+          "browse blank returns empty");
+
+    // Manual input-box custom path -> preserved untouched (no appending/rewriting)
+    check(sp::resolve_manual_install_dir(L"D:\\ExactDir") == L"D:\\ExactDir",
+          "manual path preserved verbatim");
+    check(sp::resolve_manual_install_dir(L"D:\\ExactDir\\") == L"D:\\ExactDir\\",
+          "manual path trailing slash preserved");
+    check(sp::resolve_manual_install_dir(L"D:\\ExactDir\\FileGather") == L"D:\\ExactDir\\FileGather",
+          "manual path ending with FileGather not modified");
+    check(sp::resolve_manual_install_dir(L"D:\\Custom\\MyFG") == L"D:\\Custom\\MyFG",
+          "manual custom folder not modified");
+    check(sp::resolve_manual_install_dir(L"   ") == L"",
+          "manual whitespace rejected");
+
+    // Legacy 0.1.x default detection
+    check(sp::is_legacy_default_install_dir(L"C:\\Program Files\\FileGather", L"C:\\Program Files", L"C:\\Program Files (x86)"),
+          "detects legacy PF\\FileGather");
+    check(sp::is_legacy_default_install_dir(L"C:\\Program Files (x86)\\FileGather", L"C:\\Program Files", L"C:\\Program Files (x86)"),
+          "detects legacy PFx86\\FileGather");
+    check(!sp::is_legacy_default_install_dir(L"C:\\Program Files\\bg2foa-tools\\FileGather", L"C:\\Program Files", L"C:\\Program Files (x86)"),
+          "new default is not legacy");
+    check(!sp::is_legacy_default_install_dir(L"D:\\Custom\\FileGather", L"C:\\Program Files", L"C:\\Program Files (x86)"),
+          "custom path is not legacy");
+
+    // Uninstall empty-parent helper & path equality
+    check(sp::bg2foa_suite_parent_dir(L"C:\\Program Files\\bg2foa-tools\\FileGather") == L"C:\\Program Files\\bg2foa-tools",
+          "suite parent dir standard");
+    check(sp::bg2foa_suite_parent_dir(L"D:\\Tools\\bg2foa-tools\\FileGather\\") == L"D:\\Tools\\bg2foa-tools",
+          "suite parent dir trailing slash");
+    check(sp::bg2foa_suite_parent_dir(L"D:\\Custom\\FileGather").empty(),
+          "non-suite parent returns empty");
+    check(sp::is_same_install_path(L"C:\\Program Files\\FileGather\\", L"c:/program files/filegather"),
+          "is_same_install_path normalizes slash, case, trailing sep");
+    check(!sp::is_same_install_path(L"C:\\Program Files\\FileGather", L"C:\\Program Files\\bg2foa-tools\\FileGather"),
+          "is_same_install_path detects distinct paths");
+}
+
 } // namespace
 
 int main() {
@@ -252,6 +334,7 @@ int main() {
     test_target_inside_source_no_infinite_loop(root);
     test_duplicate_policies_and_skip_same_size(root);
     test_portable_path_and_device_apis();
+    test_setup_install_path_rules();
 
     fs::remove_all(root, ec);
     std::cout << "Core tests: " << g_passed << " passed, " << g_failed << " failed.\n";

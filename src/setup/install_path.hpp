@@ -1,0 +1,164 @@
+#pragma once
+
+#include <filesystem>
+#include <string>
+
+namespace fg::setup_path {
+
+inline constexpr const wchar_t* kSuiteDirName = L"bg2foa-tools";
+inline constexpr const wchar_t* kAppDirName   = L"FileGather";
+inline constexpr const wchar_t* kDefaultProgramFilesFallback = L"C:\\Program Files";
+
+inline std::wstring trim_ws(const std::wstring& s) {
+    size_t a = 0;
+    while (a < s.size() && (s[a] == L' ' || s[a] == L'\t' || s[a] == L'\r' || s[a] == L'\n')) ++a;
+    size_t b = s.size();
+    while (b > a && (s[b - 1] == L' ' || s[b - 1] == L'\t' || s[b - 1] == L'\r' || s[b - 1] == L'\n')) --b;
+    return s.substr(a, b - a);
+}
+
+inline std::wstring to_lower_ascii(std::wstring s) {
+    for (auto& ch : s) {
+        if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
+    }
+    return s;
+}
+
+inline std::wstring normalize_seps(std::wstring s) {
+    for (auto& ch : s) {
+        if (ch == L'/') ch = L'\\';
+    }
+    return s;
+}
+
+inline bool is_drive_root(const std::wstring& p) {
+    return p.size() == 3 &&
+           ((p[0] >= L'A' && p[0] <= L'Z') || (p[0] >= L'a' && p[0] <= L'z')) &&
+           p[1] == L':' && p[2] == L'\\';
+}
+
+inline std::wstring strip_trailing_sep(std::wstring p) {
+    if (p.empty()) return p;
+    while (!p.empty() && (p.back() == L'\\' || p.back() == L'/')) {
+        if (is_drive_root(p)) return p;
+        p.pop_back();
+    }
+    return p;
+}
+
+inline std::wstring make_default_install_dir(const std::wstring& program_files_dir) {
+    std::wstring base = trim_ws(program_files_dir);
+    if (base.empty()) {
+        base = kDefaultProgramFilesFallback;
+    } else {
+        base = normalize_seps(std::move(base));
+        base = strip_trailing_sep(std::move(base));
+        if (base.empty()) base = kDefaultProgramFilesFallback;
+    }
+    if (is_drive_root(base)) {
+        return base + kSuiteDirName + L"\\" + kAppDirName;
+    }
+    return base + L"\\" + kSuiteDirName + L"\\" + kAppDirName;
+}
+
+inline bool ends_with_component(const std::wstring& path_no_trail, const wchar_t* comp) {
+    if (path_no_trail.empty() || !comp || !*comp) return false;
+    std::wstring low_path = to_lower_ascii(path_no_trail);
+    std::wstring low_comp = to_lower_ascii(comp);
+    if (low_path.size() < low_comp.size()) return false;
+    if (low_path.compare(low_path.size() - low_comp.size(), low_comp.size(), low_comp) != 0) {
+        return false;
+    }
+    if (low_path.size() == low_comp.size()) return true;
+    return low_path[low_path.size() - low_comp.size() - 1] == L'\\';
+}
+
+inline bool ends_with_suite_and_app(const std::wstring& path_no_trail) {
+    std::wstring suffix = std::wstring(kSuiteDirName) + L"\\" + kAppDirName;
+    std::wstring low_path = to_lower_ascii(path_no_trail);
+    std::wstring low_suf  = to_lower_ascii(suffix);
+    if (low_path.size() < low_suf.size()) return false;
+    if (low_path.compare(low_path.size() - low_suf.size(), low_suf.size(), low_suf) != 0) {
+        return false;
+    }
+    if (low_path.size() == low_suf.size()) return true;
+    return low_path[low_path.size() - low_suf.size() - 1] == L'\\';
+}
+
+inline std::wstring build_browse_install_dir(const std::wstring& selected_dir) {
+    std::wstring s = trim_ws(selected_dir);
+    if (s.empty()) return {};
+    s = normalize_seps(std::move(s));
+    s = strip_trailing_sep(std::move(s));
+    if (s.empty() || (s.size() == 2 && s[0] == L'\\' && s[1] == L'\\')) return {};
+
+    if (ends_with_suite_and_app(s)) {
+        return s;
+    }
+    if (ends_with_component(s, kSuiteDirName)) {
+        return is_drive_root(s) ? (s + kAppDirName) : (s + L"\\" + kAppDirName);
+    }
+    if (is_drive_root(s)) {
+        return s + kSuiteDirName + L"\\" + kAppDirName;
+    }
+    return s + L"\\" + kSuiteDirName + L"\\" + kAppDirName;
+}
+
+// Direct input-box install path: preserve user's path without appending or rewriting.
+inline std::wstring resolve_manual_install_dir(const std::wstring& input_text) {
+    return trim_ws(input_text);
+}
+
+inline bool is_legacy_default_install_dir(const std::wstring& dir,
+                                          const std::wstring& program_files_dir,
+                                          const std::wstring& program_files_x86_dir) {
+    std::wstring cleaned = to_lower_ascii(strip_trailing_sep(normalize_seps(trim_ws(dir))));
+    if (cleaned.empty()) return false;
+
+    auto matches_pf_app = [&](const std::wstring& pf) -> bool {
+        std::wstring b = to_lower_ascii(strip_trailing_sep(normalize_seps(trim_ws(pf))));
+        if (b.empty()) return false;
+        std::wstring legacy = is_drive_root(b) ? (b + to_lower_ascii(kAppDirName))
+                                               : (b + L"\\" + to_lower_ascii(kAppDirName));
+        return cleaned == legacy;
+    };
+
+    if (matches_pf_app(program_files_dir)) return true;
+    if (matches_pf_app(program_files_x86_dir)) return true;
+    if (cleaned == L"c:\\program files\\filegather") return true;
+    if (cleaned == L"c:\\program files (x86)\\filegather") return true;
+    return false;
+}
+
+inline std::wstring normalize_for_compare(std::wstring s) {
+    s = normalize_seps(trim_ws(std::move(s)));
+    if (s.empty()) return {};
+    std::error_code ec;
+    std::filesystem::path p(s);
+    std::filesystem::path abs_p = std::filesystem::absolute(p, ec);
+    if (ec || abs_p.empty()) abs_p = p;
+    std::wstring res = strip_trailing_sep(abs_p.lexically_normal().wstring());
+    return to_lower_ascii(std::move(res));
+}
+
+inline bool is_same_install_path(const std::wstring& a, const std::wstring& b) {
+    if (a.empty() || b.empty()) return false;
+    return normalize_for_compare(a) == normalize_for_compare(b);
+}
+
+// Returns the parent directory if and only if it is a bg2foa-tools folder.
+inline std::wstring bg2foa_suite_parent_dir(const std::wstring& install_dir) {
+    std::wstring cleaned = strip_trailing_sep(normalize_seps(trim_ws(install_dir)));
+    if (cleaned.empty()) return {};
+    size_t pos = cleaned.find_last_of(L'\\');
+    if (pos == std::wstring::npos) return {};
+    std::wstring parent = (pos == 2 && cleaned[1] == L':') ? cleaned.substr(0, 3) : cleaned.substr(0, pos);
+    if (parent.empty()) return {};
+    std::wstring parent_no_trail = strip_trailing_sep(parent);
+    if (ends_with_component(parent_no_trail, kSuiteDirName)) {
+        return parent_no_trail;
+    }
+    return {};
+}
+
+} // namespace fg::setup_path

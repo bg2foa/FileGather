@@ -1,5 +1,6 @@
 #include "../core/gather.hpp"
 #include "../core/types.hpp"
+#include "install_path.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -141,30 +142,78 @@ constexpr const wchar_t* kUninstallKey =
 constexpr const wchar_t* kDirShellKey =
     L"Software\\Classes\\Directory\\shell\\FileGather.Source";
 
-std::wstring default_install_dir() {
-    // If previously installed, reuse previous InstallLocation (matching SSStorage 0.3.0)
-    HKEY h = nullptr;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kUninstallKey, 0, KEY_READ, &h) == ERROR_SUCCESS) {
-        wchar_t buf[MAX_PATH * 2]{};
-        DWORD sz = sizeof(buf);
-        DWORD type = 0;
-        if (RegQueryValueExW(h, L"InstallLocation", nullptr, &type, reinterpret_cast<LPBYTE>(buf), &sz) == ERROR_SUCCESS &&
-            type == REG_SZ && buf[0] != L'\0') {
-            RegCloseKey(h);
-            return buf;
-        }
-        RegCloseKey(h);
-    }
-
-    std::wstring pf = get_known_folder(FOLDERID_ProgramFiles);
-    if (pf.empty()) {
+std::wstring get_program_files_dir() {
 #ifdef _WIN64
-        pf = L"C:\\Program Files";
+    std::wstring pf = get_known_folder(FOLDERID_ProgramFilesX64);
+    if (pf.empty()) pf = get_known_folder(FOLDERID_ProgramFiles);
+    if (pf.empty()) pf = L"C:\\Program Files";
+    return pf;
 #else
-        pf = L"C:\\Program Files (x86)";
-#endif
+    SYSTEM_INFO si{};
+    GetNativeSystemInfo(&si);
+    const bool is_os_64 = (si.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64 ||
+                           si.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64);
+    if (is_os_64) {
+        wchar_t win_dir[MAX_PATH]{};
+        UINT n = GetWindowsDirectoryW(win_dir, MAX_PATH);
+        if (n >= 3 && n < MAX_PATH && win_dir[1] == L':' && win_dir[2] == L'\\') {
+            return std::wstring(1, win_dir[0]) + L":\\Program Files";
+        }
+        return L"C:\\Program Files";
     }
-    return (fs::path(pf) / L"FileGather").wstring();
+    std::wstring pf = get_known_folder(FOLDERID_ProgramFiles);
+    if (pf.empty()) pf = L"C:\\Program Files";
+    return pf;
+#endif
+}
+
+std::wstring get_program_files_x86_dir() {
+    std::wstring pf86 = get_known_folder(FOLDERID_ProgramFilesX86);
+    if (pf86.empty()) pf86 = L"C:\\Program Files (x86)";
+    return pf86;
+}
+
+std::wstring get_registered_install_dir() {
+    HKEY h = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kUninstallKey, 0, KEY_READ, &h) != ERROR_SUCCESS) {
+        return {};
+    }
+    wchar_t buf[MAX_PATH * 2]{};
+    DWORD sz = sizeof(buf);
+    DWORD type = 0;
+    std::wstring out;
+    if (RegQueryValueExW(h, L"InstallLocation", nullptr, &type, reinterpret_cast<LPBYTE>(buf), &sz) == ERROR_SUCCESS &&
+        type == REG_SZ && buf[0] != L'\0') {
+        out = buf;
+    }
+    RegCloseKey(h);
+    return out;
+}
+
+std::wstring default_install_dir() {
+    // If previously installed to a custom location, reuse previous InstallLocation;
+    // if not installed yet or previously installed to the legacy 0.1.x default path,
+    // default to C:\Program Files\bg2foa-tools\FileGather.
+    std::wstring pf = get_program_files_dir();
+    std::wstring prev = get_registered_install_dir();
+    if (!prev.empty() && !fg::setup_path::is_legacy_default_install_dir(prev, pf, get_program_files_x86_dir())) {
+        return prev;
+    }
+    return fg::setup_path::make_default_install_dir(pf);
+}
+
+void cleanup_legacy_default_install_dir_if_needed(const std::wstring& prev_install_dir,
+                                                  const std::wstring& new_install_dir) {
+    if (prev_install_dir.empty() || new_install_dir.empty()) return;
+    std::wstring pf = get_program_files_dir();
+    std::wstring pf86 = get_program_files_x86_dir();
+    if (!fg::setup_path::is_legacy_default_install_dir(prev_install_dir, pf, pf86)) return;
+    if (!fg::setup_path::is_same_install_path(prev_install_dir, new_install_dir)) {
+        // Remove only FileGather's own binaries and remove the legacy directory only if completely empty.
+        DeleteFileW((fs::path(prev_install_dir) / L"FileGather.exe").c_str());
+        DeleteFileW((fs::path(prev_install_dir) / L"Uninstall.exe").c_str());
+        RemoveDirectoryW(prev_install_dir.c_str());
+    }
 }
 
 bool create_shortcut(const std::wstring& lnk_path, const std::wstring& target_exe,
@@ -549,7 +598,6 @@ struct PromptDlgState {
                 RECT rc{};
                 GetClientRect(hwnd, &rc);
                 fill_c(hdc, rc, Palette::Bg);
-                fill_c(hdc, {0, 0, rc.right, self->S(3)}, Palette::Blue);
                 SetBkMode(hdc, TRANSPARENT);
                 SetTextColor(hdc, Palette::Text);
                 HGDIOBJ old = SelectObject(hdc, self->font_ui);
@@ -739,7 +787,7 @@ struct SetupUi {
                     return c;
                 };
 
-                mk(0, L"STATIC", L"安装目录（可自定义安装位置，默认 Program Files）", SS_LEFT,
+                mk(0, L"STATIC", L"安装目录", SS_LEFT,
                    26, 76, 440, 24, -1);
                 self->h_path = mk(WS_EX_CLIENTEDGE, L"EDIT", default_install_dir().c_str(),
                                   ES_AUTOHSCROLL | WS_TABSTOP, 26, 102, 378, 26, 101);
@@ -782,8 +830,6 @@ struct SetupUi {
                 fill_c(hdc, hdr, Palette::Bg);
                 RECT hline{0, self->S(61), rc.right, self->S(62)};
                 fill_c(hdc, hline, Palette::Divider);
-                RECT htop{0, 0, rc.right, self->S(3)};
-                fill_c(hdc, htop, Palette::Blue);
 
                 if (self->icon_app) {
                     DrawIconEx(hdc, self->S(24), self->S(17), self->icon_app,
@@ -876,8 +922,10 @@ struct SetupUi {
                             if (SUCCEEDED(dlg->GetResult(&item)) && item) {
                                 PWSTR p = nullptr;
                                 if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &p)) && p) {
-                                    std::wstring dir = (fs::path(p) / L"FileGather").wstring();
-                                    SetWindowTextW(self->h_path, dir.c_str());
+                                    std::wstring dir = fg::setup_path::build_browse_install_dir(p);
+                                    if (!dir.empty()) {
+                                        SetWindowTextW(self->h_path, dir.c_str());
+                                    }
                                     CoTaskMemFree(p);
                                 }
                                 item->Release();
@@ -897,8 +945,11 @@ struct SetupUi {
                         return 0;
                     }
                     int len = GetWindowTextLengthW(self->h_path);
-                    std::wstring dir(static_cast<size_t>(len), L'\0');
-                    GetWindowTextW(self->h_path, dir.data(), len + 1);
+                    std::wstring raw_dir(static_cast<size_t>(len), L'\0');
+                    if (len > 0) {
+                        GetWindowTextW(self->h_path, raw_dir.data(), len + 1);
+                    }
+                    std::wstring dir = fg::setup_path::resolve_manual_install_dir(raw_dir);
                     if (dir.empty()) {
                         show_prompt_dialog(hwnd, self->dpi, L"提示", L"请指定有效的安装目录。", L"");
                         return 0;
@@ -948,6 +999,7 @@ struct SetupUi {
                     bool dk = SendMessageW(self->h_chk_desk, BM_GETCHECK, 0, 0) == BST_CHECKED;
                     bool ln = SendMessageW(self->h_chk_launch, BM_GETCHECK, 0, 0) == BST_CHECKED;
 
+                    std::wstring prev_install_dir = get_registered_install_dir();
                     bool ok = perform_install(dir, sh, sm, dk, ln, [&](const std::wstring& msg, int pct) {
                         SetWindowTextW(self->h_status, msg.c_str());
                         self->progress = pct;
@@ -956,6 +1008,7 @@ struct SetupUi {
                     });
 
                     if (ok) {
+                        cleanup_legacy_default_install_dir_if_needed(prev_install_dir, dir);
                         self->done = true;
                         SetWindowTextW(self->h_status, L"安装完成！");
                         self->progress = 100;
@@ -1035,8 +1088,16 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         if (!find_running_filegather_pids().empty()) {
             close_running_filegather_processes();
         }
-        std::wstring dir = custom_dir.empty() ? default_install_dir() : custom_dir;
-        return perform_install(dir, true, true, true, false, nullptr) ? 0 : 1;
+        std::wstring dir = custom_dir.empty()
+            ? default_install_dir()
+            : fg::setup_path::resolve_manual_install_dir(custom_dir);
+        if (dir.empty()) return 1;
+        std::wstring prev_install_dir = get_registered_install_dir();
+        bool ok = perform_install(dir, true, true, true, false, nullptr);
+        if (ok) {
+            cleanup_legacy_default_install_dir_if_needed(prev_install_dir, dir);
+        }
+        return ok ? 0 : 1;
     }
 
     WNDCLASSEXW wc{};

@@ -57,7 +57,7 @@ try {
     & $ClangX64 -std=c++17 -O2 src\tools\pack_payload.cpp -o "$TmpBuild\pack_payload.exe" -static
     if ($LASTEXITCODE -ne 0) { throw "pack_payload build failed." }
 
-    # 3. Build x64 & x86 Portable + Installer artifacts into version\0.1.1
+    # 3. Build x64 & x86 Portable + Installer artifacts into version\0.2.0
     function Build-Arch {
         param(
             [string]$Arch,

@@ -6,7 +6,7 @@
 
 namespace fg {
 
-constexpr const char* kVersionString = "0.1.1";
+constexpr const char* kVersionString = "0.2.0";
 constexpr const wchar_t* kAppNameZh  = L"文件归集器";
 constexpr const wchar_t* kAppNameEn  = L"FileGather";
 constexpr const wchar_t* kAuthorTag  = L"@bg2foa";
