@@ -6,7 +6,7 @@
 
 namespace fg {
 
-constexpr const char* kVersionString = "0.2.0";
+constexpr const char* kVersionString = "0.2.1";
 constexpr const wchar_t* kAppNameZh  = L"文件归集器";
 constexpr const wchar_t* kAppNameEn  = L"FileGather";
 constexpr const wchar_t* kAuthorTag  = L"@bg2foa";
@@ -64,8 +64,10 @@ struct ExtParseResult {
 };
 
 enum class UiLang {
-    Zh = 0,
-    En = 1,
+    ZhCN = 0, // 简体中文（默认）
+    ZhTW = 1, // 繁體中文
+    En   = 2, // English
+    Ru   = 3, // Русский
 };
 
 struct GatherOptions {
@@ -82,7 +84,7 @@ struct GatherOptions {
     bool cleanup_empty_subdirs = false; // 移动模式下清理来源子目录空文件夹
     bool skip_same_size = false;        // 跳过目标目录中同名同大小的文件
     bool include_hidden = false;        // 是否包含隐藏文件
-    UiLang ui_lang = UiLang::Zh;        // 界面与日志提示语言
+    UiLang ui_lang = UiLang::ZhCN;      // 界面与日志提示语言
 };
 
 struct MatchedFile {
@@ -111,11 +113,19 @@ struct ProgressInfo {
     int percent = 0;
 };
 
+enum class FileOpKind {
+    Moved   = 0,
+    Copied  = 1,
+    Skipped = 2,
+    Failed  = 3,
+};
+
 struct FileOpRecord {
     std::wstring src_path;
     std::wstring dst_path;
     std::wstring action_str;
     std::wstring detail;
+    FileOpKind kind = FileOpKind::Moved;
 };
 
 struct GatherResult {

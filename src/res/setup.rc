@@ -10,8 +10,8 @@ IDI_FILEGATHER ICON "filegather.ico"
 IDR_PACKAGE    RCDATA "setup_payload.pkg"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,2,0,0
- PRODUCTVERSION 0,2,0,0
+ FILEVERSION 0,2,1,0
+ PRODUCTVERSION 0,2,1,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -24,12 +24,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "FileGather (@bg2foa)"
             VALUE "FileDescription", "文件归集器 (FileGather) 安装程序"
-            VALUE "FileVersion", "0.2.0.0"
+            VALUE "FileVersion", "0.2.1.0"
             VALUE "InternalName", "FileGather-Setup"
             VALUE "LegalCopyright", "Copyright (C) 2026 FileGather (@bg2foa) - GPL-3.0"
             VALUE "OriginalFilename", "FileGather-Setup.exe"
             VALUE "ProductName", "文件归集器 (FileGather)"
-            VALUE "ProductVersion", "0.2.0.0"
+            VALUE "ProductVersion", "0.2.1.0"
         END
     END
     BLOCK "VarFileInfo"

@@ -1,9 +1,73 @@
 #pragma once
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
 #include <filesystem>
 #include <string>
 
 namespace fg::setup_path {
+
+enum class SetupLang {
+    ZhCN = 0,
+    ZhTW = 1,
+    En   = 2,
+    Ru   = 3,
+};
+
+inline SetupLang locale_name_to_setup_lang(const std::wstring& locale_name) {
+    if (locale_name.size() >= 2) {
+        std::wstring low = locale_name;
+        for (auto& ch : low) {
+            if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
+        }
+        if (low.rfind(L"zh", 0) == 0) {
+            if (low == L"zh-tw" || low == L"zh-hk" || low == L"zh-mo" ||
+                low.rfind(L"zh-hant", 0) == 0) {
+                return SetupLang::ZhTW;
+            }
+            return SetupLang::ZhCN;
+        }
+        if (low == L"ru" || low.rfind(L"ru-", 0) == 0) {
+            return SetupLang::Ru;
+        }
+        if (low == L"en" || low.rfind(L"en-", 0) == 0) {
+            return SetupLang::En;
+        }
+    }
+    return SetupLang::En;
+}
+
+inline SetupLang lang_id_to_setup_lang(unsigned short lang_id) {
+    WORD prim = PRIMARYLANGID(lang_id);
+    WORD sub  = SUBLANGID(lang_id);
+    if (prim == LANG_CHINESE) {
+        if (sub == SUBLANG_CHINESE_TRADITIONAL || sub == SUBLANG_CHINESE_HONGKONG ||
+            sub == SUBLANG_CHINESE_MACAU) {
+            return SetupLang::ZhTW;
+        }
+        return SetupLang::ZhCN;
+    }
+    if (prim == LANG_RUSSIAN) return SetupLang::Ru;
+    return SetupLang::En;
+}
+
+inline SetupLang detect_system_setup_lang() {
+    wchar_t loc[LOCALE_NAME_MAX_LENGTH]{};
+    if (GetUserDefaultLocaleName(loc, LOCALE_NAME_MAX_LENGTH) > 0 && loc[0] != L'\0') {
+        std::wstring low = loc;
+        for (auto& ch : low) {
+            if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
+        }
+        if (low.rfind(L"zh", 0) == 0 || low == L"ru" || low.rfind(L"ru-", 0) == 0 ||
+            low == L"en" || low.rfind(L"en-", 0) == 0) {
+            return locale_name_to_setup_lang(low);
+        }
+    }
+    return lang_id_to_setup_lang(GetUserDefaultUILanguage());
+}
 
 inline constexpr const wchar_t* kSuiteDirName = L"bg2foa-tools";
 inline constexpr const wchar_t* kAppDirName   = L"FileGather";
@@ -15,6 +79,18 @@ inline std::wstring trim_ws(const std::wstring& s) {
     size_t b = s.size();
     while (b > a && (s[b - 1] == L' ' || s[b - 1] == L'\t' || s[b - 1] == L'\r' || s[b - 1] == L'\n')) --b;
     return s.substr(a, b - a);
+}
+
+inline bool parse_setup_lang_override(const std::wstring& raw, SetupLang& out) {
+    std::wstring s = trim_ws(raw);
+    for (auto& ch : s) {
+        if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
+    }
+    if (s == L"zh-cn" || s == L"zh_cn" || s == L"zh-hans" || s == L"zh") { out = SetupLang::ZhCN; return true; }
+    if (s == L"zh-tw" || s == L"zh_tw" || s == L"zh-hk" || s == L"zh-mo" || s == L"zh-hant") { out = SetupLang::ZhTW; return true; }
+    if (s == L"en" || s == L"en-us" || s == L"en_us") { out = SetupLang::En; return true; }
+    if (s == L"ru" || s == L"ru-ru" || s == L"ru_ru") { out = SetupLang::Ru; return true; }
+    return false;
 }
 
 inline std::wstring to_lower_ascii(std::wstring s) {

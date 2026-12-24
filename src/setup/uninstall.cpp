@@ -22,6 +22,53 @@ constexpr const wchar_t* kUninstallKey =
 constexpr const wchar_t* kDirShellKey =
     L"Software\\Classes\\Directory\\shell\\FileGather.Source";
 
+using SetupLang = fg::setup_path::SetupLang;
+
+struct UninstallStrings {
+    const wchar_t* confirm_title;
+    const wchar_t* confirm_body;
+    const wchar_t* done_title;
+    const wchar_t* done_body;
+};
+
+const UninstallStrings& get_uninstall_strings(SetupLang lang) {
+    static const UninstallStrings kZhCN = {
+        L"卸载 文件归集器 (FileGather)",
+        L"确定要从计算机上卸载 文件归集器 (FileGather) 吗？\n\n"
+        L"卸载将移除安装目录中的程序文件、右键菜单以及快捷方式（不会删除您已归集的文件）。",
+        L"卸载完成",
+        L"文件归集器 (FileGather) 已成功卸载。",
+    };
+    static const UninstallStrings kZhTW = {
+        L"解除安裝 檔案歸集器 (FileGather)",
+        L"確定要從電腦解除安裝 檔案歸集器 (FileGather) 嗎？\n\n"
+        L"解除安裝將移除安裝目錄中的程式檔案、右鍵選單以及捷徑（不會刪除您已歸集的檔案）。",
+        L"解除安裝完成",
+        L"檔案歸集器 (FileGather) 已成功解除安裝。",
+    };
+    static const UninstallStrings kEn = {
+        L"Uninstall FileGather",
+        L"Are you sure you want to uninstall FileGather from this computer?\n\n"
+        L"This will remove program files, the folder context menu, and shortcuts without deleting your gathered files.",
+        L"Uninstall Complete",
+        L"FileGather has been successfully uninstalled.",
+    };
+    static const UninstallStrings kRu = {
+        L"Удаление FileGather",
+        L"Вы действительно хотите удалить FileGather с этого компьютера?\n\n"
+        L"Будут удалены файлы программы, контекстное меню папок и ярлыки (собранные вами файлы затронуты не будут).",
+        L"Удаление завершено",
+        L"Программа FileGather успешно удалена.",
+    };
+    switch (lang) {
+        case SetupLang::ZhTW: return kZhTW;
+        case SetupLang::En:   return kEn;
+        case SetupLang::Ru:   return kRu;
+        case SetupLang::ZhCN:
+        default:              return kZhCN;
+    }
+}
+
 std::wstring get_install_dir() {
     wchar_t buf[MAX_PATH * 2]{};
     DWORD len = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
@@ -99,23 +146,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     bool silent = false;
+    SetupLang lang = fg::setup_path::detect_system_setup_lang();
+
     if (argv) {
         for (int i = 1; i < argc; ++i) {
             std::wstring a = argv[i];
             if (_wcsicmp(a.c_str(), L"/S") == 0 || _wcsicmp(a.c_str(), L"-S") == 0 ||
                 _wcsicmp(a.c_str(), L"--silent") == 0) {
                 silent = true;
+            } else if (a.rfind(L"/LANG=", 0) == 0 && a.size() > 6) {
+                fg::setup_path::parse_setup_lang_override(a.substr(6), lang);
+            } else if (a.rfind(L"--lang=", 0) == 0 && a.size() > 7) {
+                fg::setup_path::parse_setup_lang_override(a.substr(7), lang);
+            } else if (a.rfind(L"--lang", 0) == 0 && i + 1 < argc) {
+                fg::setup_path::parse_setup_lang_override(argv[++i], lang);
             }
         }
         LocalFree(argv);
     }
 
+    const auto& S10n = get_uninstall_strings(lang);
+
     if (!silent) {
         int rc = MessageBoxW(
             nullptr,
-            L"确定要从计算机上卸载 文件归集器 (FileGather) 吗？\n\n"
-            L"卸载将移除安装目录中的程序文件、右键菜单以及快捷方式（不会删除您已归集的文件）。",
-            L"卸载 文件归集器 (FileGather)",
+            S10n.confirm_body,
+            S10n.confirm_title,
             MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2);
         if (rc != IDYES) return 0;
     }
@@ -129,17 +185,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, kDirShellKey);
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
 
-    // 2. Remove Start Menu & Desktop shortcuts
+    // 2. Remove Start Menu & Desktop shortcuts across all localized names
+    const wchar_t* app_lnks[] = { L"文件归集器.lnk", L"檔案歸集器.lnk", L"FileGather.lnk" };
+    const wchar_t* uninst_lnks[] = { L"卸载 文件归集器.lnk", L"解除安裝 檔案歸集器.lnk", L"Uninstall FileGather.lnk" };
     std::wstring prog_menu = get_known_folder(FOLDERID_CommonPrograms);
     if (!prog_menu.empty()) {
         std::wstring sm_dir = prog_menu + L"\\FileGather";
-        DeleteFileW((sm_dir + L"\\文件归集器.lnk").c_str());
-        DeleteFileW((sm_dir + L"\\卸载 文件归集器.lnk").c_str());
+        for (const wchar_t* name : app_lnks) {
+            DeleteFileW((sm_dir + L"\\" + name).c_str());
+        }
+        for (const wchar_t* name : uninst_lnks) {
+            DeleteFileW((sm_dir + L"\\" + name).c_str());
+        }
         remove_dir_if_empty(sm_dir);
     }
     std::wstring pub_desktop = get_known_folder(FOLDERID_PublicDesktop);
     if (!pub_desktop.empty()) {
-        DeleteFileW((pub_desktop + L"\\文件归集器.lnk").c_str());
+        for (const wchar_t* name : app_lnks) {
+            DeleteFileW((pub_desktop + L"\\" + name).c_str());
+        }
     }
 
     // 3. Remove Add/Remove Programs registry entry
@@ -150,8 +214,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     spawn_delayed_self_delete(install_dir);
 
     if (!silent) {
-        MessageBoxW(nullptr, L"文件归集器 (FileGather) 已成功卸载。",
-                    L"卸载完成", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(nullptr, S10n.done_body,
+                    S10n.done_title, MB_OK | MB_ICONINFORMATION);
     }
     return 0;
 }

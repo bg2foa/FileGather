@@ -59,7 +59,7 @@ struct DirEntryInfo {
 Status list_directory_entries(const std::wstring& dir_path,
                               std::vector<DirEntryInfo>& out_entries,
                               bool include_hidden = false,
-                              UiLang lang = UiLang::Zh);
+                              UiLang lang = UiLang::ZhCN);
 
 bool create_directory_recursive(const std::wstring& dir_path);
 

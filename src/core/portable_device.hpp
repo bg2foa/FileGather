@@ -71,7 +71,7 @@ void invalidate_portable_device_cache(const std::wstring& device_name_or_id = L"
 
 std::vector<PortableDeviceInfo> list_portable_devices(bool include_removable_drives = true);
 std::vector<PortableStorageInfo> list_portable_storages(const std::wstring& device_name_or_id,
-                                                        UiLang lang = UiLang::Zh);
+                                                        UiLang lang = UiLang::ZhCN);
 std::wstring build_portable_display_for_local_path(const std::wstring& path);
 
 // Directory & file operations on phone storage ("mtp://...")
@@ -79,7 +79,7 @@ bool portable_directory_exists(const std::wstring& path);
 bool portable_create_directory(const std::wstring& path, std::wstring* out_err = nullptr);
 Status portable_list_entries(const std::wstring& dir_path,
                              std::vector<DirEntryInfo>& out_entries,
-                             UiLang lang = UiLang::Zh);
+                             UiLang lang = UiLang::ZhCN);
 
 bool portable_stat_node(const std::wstring& path, PortableNodeInfo& out_node);
 bool portable_delete_object(const std::wstring& portable_file_path, std::wstring* out_err = nullptr);

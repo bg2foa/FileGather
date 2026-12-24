@@ -1,22 +1,35 @@
 #pragma once
 
+#include "../core/types.hpp"
+
 #include <string>
+#include <vector>
 
 namespace fg::gui {
 
 enum class LangMode {
     ZhCN   = 0, // 简体中文（默认）
-    EnUS   = 1, // English
-    System = 2, // 跟随系统 / Follow System
+    ZhTW   = 1, // 繁體中文
+    EnUS   = 2, // English
+    RuRU   = 3, // Русский
+    System = 4, // 跟随系统 / Follow System
 };
 
 enum class ActiveLang {
-    Zh = 0,
-    En = 1,
+    ZhCN = 0,
+    ZhTW = 1,
+    En   = 2,
+    Ru   = 3,
+};
+
+struct LangMenuOption {
+    LangMode mode = LangMode::ZhCN;
+    const wchar_t* label = L"";
+    const char* en_sort_key = "";
 };
 
 struct LangStrings {
-    ActiveLang lang = ActiveLang::Zh;
+    ActiveLang lang = ActiveLang::ZhCN;
 
     // Brand & Header
     const wchar_t* app_title_main;
@@ -29,7 +42,9 @@ struct LangStrings {
     const wchar_t* btn_stop_gather;
     const wchar_t* lang_system;
     const wchar_t* lang_zh_cn;
+    const wchar_t* lang_zh_tw;
     const wchar_t* lang_en_us;
+    const wchar_t* lang_ru_ru;
 
     // About dialog
     const wchar_t* about_title;
@@ -59,7 +74,7 @@ struct LangStrings {
     const wchar_t* chk_cleanup_empty;
     const wchar_t* chk_skip_same_size;
 
-    // Unified section: 文件类型与扩展名 / File Types & Extensions
+    // Unified section: 文件类型与扩展名 / File Types and Extensions
     const wchar_t* opts_sec_type_ext;
     const wchar_t* opts_filetype_hint;
     const wchar_t* preset_labels[8];
@@ -72,6 +87,12 @@ struct LangStrings {
     const wchar_t* err_ext_other_invalid;
     const wchar_t* err_no_type_selected;
     const wchar_t* opts_summary_empty;
+    const wchar_t* fmt_ext_more_prefix;
+    const wchar_t* fmt_ext_more_suffix;
+    const wchar_t* fmt_cat_more_prefix;
+    const wchar_t* fmt_cat_more_suffix;
+    const wchar_t* fmt_custom_ext_mid;
+    const wchar_t* fmt_custom_ext_suffix;
 
     // Upper toolbar icon tooltips
     const wchar_t* tip_scan;
@@ -106,11 +127,17 @@ struct LangStrings {
     const wchar_t* menu_phone_none_detected;
     const wchar_t* menu_removable_drives_header;
     const wchar_t* menu_back_to_local;
+    const wchar_t* menu_browse_phone_folders;
     const wchar_t* menu_refresh_devices;
+    const wchar_t* menu_phone_prefix;
+    const wchar_t* menu_drive_prefix;
     const wchar_t* dlg_storage_picker_title;
     const wchar_t* tab_local_pc;
     const wchar_t* tab_phone_storage;
     const wchar_t* btn_pick_windows_folder;
+    const wchar_t* lbl_local_disk_prefix;
+    const wchar_t* lbl_drive_type;
+    const wchar_t* lbl_removable_drive_type;
     const wchar_t* lbl_phone_select_prompt;
     const wchar_t* msg_no_phone_connected;
     const wchar_t* msg_phone_open_failed;
@@ -143,6 +170,7 @@ struct LangStrings {
     const wchar_t* dlg_new_folder_title;
     const wchar_t* dlg_new_folder_prompt;
     const wchar_t* dlg_export_log;
+    const wchar_t* dlg_log_filter;
     const wchar_t* dlg_log_no_history;
     const wchar_t* log_header_title;
     const wchar_t* log_time_prefix;
@@ -226,7 +254,13 @@ struct LangStrings {
 
 LangMode load_lang_mode();
 void save_lang_mode(LangMode mode);
+ActiveLang detect_system_lang();
+ActiveLang locale_name_to_lang(const std::wstring& locale_name);
+ActiveLang lang_id_to_active_lang(unsigned short lang_id);
 ActiveLang resolve_lang(LangMode mode);
 const LangStrings& get_strings(ActiveLang lang);
+std::vector<LangMenuOption> get_ordered_language_options();
+const wchar_t* ui_font_family(ActiveLang lang);
+UiLang active_to_core_lang(ActiveLang lang);
 
 } // namespace fg::gui

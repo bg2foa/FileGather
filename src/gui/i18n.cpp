@@ -5,16 +5,24 @@
 #endif
 #include <windows.h>
 
+#include <algorithm>
+#include <cwctype>
+
 namespace fg::gui {
 
 namespace {
 
 constexpr const wchar_t* kLangMenuZhCN = L"简体中文, [Chinese (Simplified)]";
+constexpr const wchar_t* kLangMenuZhTW = L"繁體中文, [Chinese (Traditional)]";
 constexpr const wchar_t* kLangMenuEnUS = L"English, [English]";
+constexpr const wchar_t* kLangMenuRuRU = L"Русский, [Russian]";
 constexpr const wchar_t* kGitHubRepoLabel = L"bg2foa/FileGather";
 
-constexpr LangStrings kZhStrings = {
-    ActiveLang::Zh,
+bool is_ascii_upper(char c) { return c >= 'A' && c <= 'Z'; }
+char to_ascii_lower(char c) { return is_ascii_upper(c) ? static_cast<char>(c - 'A' + 'a') : c; }
+
+constexpr LangStrings kZhCNStrings = {
+    ActiveLang::ZhCN,
 
     // Brand & Header
     L"FileGather - 文件归集器",
@@ -27,7 +35,9 @@ constexpr LangStrings kZhStrings = {
     L"停止归集",
     L"跟随系统",
     kLangMenuZhCN,
+    kLangMenuZhTW,
     kLangMenuEnUS,
+    kLangMenuRuRU,
 
     // About dialog
     L"关于 文件归集器",
@@ -107,6 +117,12 @@ constexpr LangStrings kZhStrings = {
     L"扩展名格式无效，请按「.jpg, .png」格式用英文逗号隔开。",
     L"请至少勾选一项文件类型，或勾选「其他」并输入扩展名。",
     L"未选择类型",
+    L" 等",
+    L"项",
+    L"等",
+    L"类",
+    L" + ",
+    L"项扩展名",
 
     // Upper toolbar icon tooltips
     L"扫描来源目录中的匹配文件",
@@ -141,11 +157,17 @@ constexpr LangStrings kZhStrings = {
     L"未检测到已连接的手机（请连接 USB 并选择「传输文件」模式）",
     L"可移动磁盘（U 盘 / SD 卡）",
     L"返回本地文件夹",
+    L"浏览手机目录...",
     L"刷新已连接设备",
+    L"[手机] ",
+    L"[磁盘] ",
     L"选择文件夹（本地 / 手机存储）",
     L"本地电脑",
     L"手机存储",
     L"浏览本地文件夹...",
+    L"本地磁盘 (",
+    L"磁盘",
+    L"可移动磁盘",
     L"请选择手机或手机存储目录（双击进入，点击确定选中）：",
     L"当前未检测到已连接的手机。\r\n\r\n请通过 USB 数据线连接手机，解锁手机屏幕，并在通知栏将 USB 用途设置为「传输文件 / MTP」。\r\n如手机处于 U 盘模式，将在可移动磁盘列表中显示。",
     L"无法访问手机存储，请确认手机已解锁、USB 模式为「传输文件 / MTP」，并已允许访问手机数据。",
@@ -178,6 +200,7 @@ constexpr LangStrings kZhStrings = {
     L"新建文件夹",
     L"请输入新文件夹名称：",
     L"导出归集日志",
+    L"文本日志文件 (*.txt)\0*.txt\0所有文件 (*.*)\0*.*\0",
     L"暂无可导出的归集记录，请先执行一次文件归集。",
     L"文件归集器 (FileGather) 操作日志",
     L"生成时间: ",
@@ -259,6 +282,267 @@ constexpr LangStrings kZhStrings = {
     L"取消",
 };
 
+constexpr LangStrings kZhTWStrings = {
+    ActiveLang::ZhTW,
+
+    // Brand & Header
+    L"FileGather - 檔案歸集器",
+    L"檔案歸集器",
+    L"FileGather",
+    L"語言",
+    L"關於",
+    L"檔案歸集選項",
+    L"開始檔案歸集",
+    L"停止歸集",
+    L"跟隨系統",
+    kLangMenuZhCN,
+    kLangMenuZhTW,
+    kLangMenuEnUS,
+    kLangMenuRuRU,
+
+    // About dialog
+    L"關於 檔案歸集器",
+    L"檔案歸集器",
+    L"FileGather",
+    L"版本：",
+    L"架構：",
+    L"作者：@bg2foa",
+    L"GitHub儲存庫：",
+    kGitHubRepoLabel,
+    L"確定",
+    L"安裝版",
+    L"可攜版",
+
+    // Gather options button & modal dialog
+    L"檔案歸集選項",
+    L"歸集方式",
+    {
+        L"移動檔案 (剪下)",
+        L"複製檔案 (保留原檔)",
+    },
+    {
+        L"移動",
+        L"複製",
+    },
+    L"掃描範圍",
+    {
+        L"包含所有子資料夾（遞迴）",
+        L"僅目前資料夾（不含子資料夾）",
+    },
+    {
+        L"遞迴子資料夾",
+        L"僅目前資料夾",
+    },
+    L"重名處理",
+    {
+        L"自動編號 (+1)",
+        L"跳過已存在檔案",
+        L"僅覆蓋較新檔案",
+        L"覆蓋目標檔案",
+    },
+    L"存放結構",
+    {
+        L"平鋪至目標目錄",
+        L"按副檔名分子目錄",
+    },
+    L"移動後清理空子目錄",
+    L"跳過同名同大小檔案",
+
+    L"檔案類型與副檔名",
+    L"（預設類別不支援修改）",
+    {
+        L"圖片影像",
+        L"影片檔案",
+        L"音訊檔案",
+        L"文件辦公",
+        L"壓縮檔案",
+        L"安裝程式",
+        L"程式碼與設定",
+        L"所有檔案",
+    },
+    {
+        L"（.jpg, .jpeg, .png, .gif, .bmp, .webp, .svg, .ico, .tif, .tiff, .heic）",
+        L"（.mp4, .mkv, .avi, .mov, .wmv, .flv, .webm, .m4v, .ts, .rmvb）",
+        L"（.mp3, .wav, .flac, .aac, .ogg, .wma, .m4a, .opus）",
+        L"（.pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .txt, .md, .csv, .rtf）",
+        L"（.zip, .rar, .7z, .tar, .gz, .bz2, .xz, .cab, .iso）",
+        L"（.exe, .msi, .msix, .appx）",
+        L"（.c, .cpp, .h, .py, .java, .js, .html, .css, .json, .xml, .yml, .ini）",
+        L"（*.*）",
+    },
+
+    L"其他",
+    L"輸入\".副檔名\"，以半形逗號隔開",
+    L"僅允許輸入英文字母、數字、小數點(.)與半形逗號(,)。",
+    L"已勾選「其他」，請在輸入框中填寫副檔名。",
+    L"副檔名格式無效，請以「.jpg, .png」格式用半形逗號隔開。",
+    L"請至少勾選一項檔案類型，或勾選「其他」並輸入副檔名。",
+    L"未選擇類型",
+    L" 等",
+    L"項",
+    L"等",
+    L"類",
+    L" + ",
+    L"項副檔名",
+
+    // Upper toolbar icon tooltips
+    L"掃描來源目錄中符合的檔案",
+    L"切換：僅在左欄顯示符合目前規則的檔案",
+    L"擷取左欄選取檔案的副檔名並加入自訂副檔名",
+    L"互換左側來源資料夾與右側目標資料夾",
+    L"將目標資料夾設為與來源資料夾相同",
+    L"在目標資料夾中建立子資料夾",
+    L"在 Windows 檔案總管中開啟目標資料夾",
+    L"匯出本次檔案歸集結果日誌 (.txt)",
+    L"清除路徑、篩選狀態與進度",
+    L"開啟檔案歸集選項（設定歸集方式、掃描範圍、檔案類型與副檔名）",
+
+    // Dual panes & middle vertical rail
+    L"來源資料夾",
+    L"目標資料夾",
+    L"手機儲存空間",
+    L"瀏覽資料夾",
+    L"新增資料夾",
+    L"在 Windows 檔案總管中開啟目前資料夾",
+    L"返回",
+    L"前進",
+    L"上一層",
+    L"重新整理目前目錄清單",
+    L"將左欄選取資料夾設為目標目錄 (→)",
+    L"將右欄選取資料夾設為來源目錄 (←)",
+    L"將目標目錄設為與來源目錄相同 (=)",
+    L"同時重新整理左右雙欄目錄",
+
+    // Portable phone storage menu & picker
+    L"已連接的手機儲存空間（點擊切換）",
+    L"未偵測到已連接的手機（請連接 USB 並選擇「傳輸檔案」模式）",
+    L"卸除式磁碟（USB 隨身碟 / SD 卡）",
+    L"返回本機資料夾",
+    L"瀏覽手機目錄...",
+    L"重新整理已連接裝置",
+    L"[手機] ",
+    L"[磁碟] ",
+    L"選擇資料夾（本機 / 手機儲存空間）",
+    L"本機電腦",
+    L"手機儲存空間",
+    L"瀏覽本機資料夾...",
+    L"本機磁碟 (",
+    L"磁碟",
+    L"卸除式磁碟",
+    L"請選擇手機或手機儲存空間目錄（按兩下進入，點擊確定選取）：",
+    L"目前未偵測到已連接的手機。\r\n\r\n請透過 USB 傳輸線連接手機，解除鎖定螢幕，並在通知欄將 USB 用途設為「傳輸檔案 / MTP」。\r\n若手機處於大量儲存模式，將顯示於卸除式磁碟清單中。",
+    L"無法存取手機儲存空間，請確認手機已解鎖、USB 模式為「傳輸檔案 / MTP」，並已允許存取手機資料。",
+    L"正在讀取手機儲存空間目錄，請稍候...",
+    L"已偵測到手機：",
+    L"手機裝置已中斷連線，已返回本機目錄。",
+    L"已切換至手機儲存空間：",
+    L"已在手機儲存空間中建立新資料夾：",
+    L"請先進入具體手機儲存空間（例如「內部共用儲存空間」），再建立新資料夾。",
+    L"手機裝置",
+    L"手機儲存空間",
+    L"已連接裝置",
+    L"請在 Windows 檔案總管中開啟手機目錄",
+
+    // ListView columns & item type labels
+    L"名稱",
+    L"大小",
+    L"修改日期",
+    L"類型",
+    L"[..] 返回上一層目錄",
+    L"上一層目錄",
+    L"資料夾",
+    L" 檔案",
+    L"檔案",
+    L"符合預覽",
+
+    // Dialog titles
+    L"選擇來源資料夾",
+    L"選擇目標資料夾",
+    L"新增資料夾",
+    L"請輸入新資料夾名稱：",
+    L"匯出歸集日誌",
+    L"文字日誌檔案 (*.txt)\0*.txt\0所有檔案 (*.*)\0*.*\0",
+    L"暫無可匯出的歸集記錄，請先執行一次檔案歸集。",
+    L"檔案歸集器 (FileGather) 操作日誌",
+    L"產生時間: ",
+    L"來源目錄: ",
+    L"目標目錄: ",
+    L"歸集方式: ",
+    L"掃描範圍: ",
+    L"存放結構: ",
+    L"結果統計: ",
+    L"移動 ",
+    L"，複製 ",
+    L"，跳過(重名/已在目標) ",
+    L"，清理空目錄 ",
+    L"，失敗 ",
+    L"，總資料量 ",
+    L"已移動",
+    L"已複製",
+    L"已跳過",
+    L"失敗",
+
+    // Status & messages
+    L"就緒。請設定來源與目標資料夾，可在右上角「檔案歸集選項」中設定規則，點擊「開始檔案歸集」執行。",
+    L"正在掃描符合的檔案，請稍候...",
+    L"操作已取消。",
+    L"請先選擇或輸入有效的來源資料夾。",
+    L"請先選擇或輸入目標資料夾。",
+    L"所選來源資料夾不存在，請檢查路徑。",
+    L"無法建立目標資料夾，請檢查路徑與權限。",
+    L"檔案類型或副檔名設定無效，請點擊「檔案歸集選項」檢查設定。",
+    L"在來源目錄中找不到符合目前規則的檔案。",
+    L"請先在左側清單中選取一個檔案以擷取副檔名。",
+    L"已將目標資料夾設為與來源資料夾相同。",
+    L"已互換來源資料夾與目標資料夾。",
+    L"已將左欄選取資料夾設為目標資料夾。",
+    L"已將右欄選取資料夾設為來源資料夾。",
+    L"目錄已重新整理。",
+    L"已建立新資料夾：",
+    L"建立資料夾失敗，請檢查名稱是否合法或已存在。",
+    L"目標資料夾不存在，無法在檔案總管中開啟。",
+    L"歸集日誌已儲存至：",
+    L"儲存日誌失敗，請檢查檔案路徑與寫入權限。",
+    L"左欄已切換為「僅顯示符合檔案」預覽檢視。",
+    L"左欄已切換為「目錄瀏覽」檢視。",
+    L"已將副檔名加入「其他」：",
+    L"已清除路徑與狀態。",
+    L"檔案歸集選項已更新。",
+    L"符合條件的檔案均已位於目標目錄，無需移動。",
+    L"正在停止歸集，請稍候...",
+    L"正在準備移動歸集...",
+    L"正在準備複製歸集...",
+    L"操作失敗，請檢查參數與權限。",
+    L"檔案讀寫失敗，請檢查權限或磁碟空間。",
+
+    // Dynamic formatting fragments
+    L"掃描完成：共符合 ",
+    L" 個檔案（總大小 ",
+    L"）。",
+    L"（其中 ",
+    L" 個已在目標目錄）",
+    L" 個檔案 (",
+    L" 已跳過 ",
+    L" 個；",
+    L" 已清理空目錄 ",
+    L" 個；",
+    L" 失敗 ",
+    L" 個！",
+    L"共 ",
+    L" 項",
+    L" · 符合 ",
+    L" 個",
+    L" · 上次歸集 +",
+    L"（路徑不存在）",
+    L"確定要停止目前進行中的檔案歸集操作嗎？",
+    L"提示",
+    L"錯誤",
+    L"歸集完成",
+    L"提示",
+    L"確定",
+    L"取消",
+};
+
 constexpr LangStrings kEnStrings = {
     ActiveLang::En,
 
@@ -273,7 +557,9 @@ constexpr LangStrings kEnStrings = {
     L"Stop Gather",
     L"Follow System",
     kLangMenuZhCN,
+    kLangMenuZhTW,
     kLangMenuEnUS,
+    kLangMenuRuRU,
 
     // About dialog
     L"About FileGather",
@@ -353,6 +639,12 @@ constexpr LangStrings kEnStrings = {
     L"Invalid extension format. Use \".ext\" separated by commas (e.g. .jpg, .png).",
     L"Please select at least one file type or specify an extension under \"Other\".",
     L"No type selected",
+    L" (+",
+    L")",
+    L" (+",
+    L")",
+    L" + ",
+    L" ext",
 
     // Upper toolbar icon tooltips
     L"Scan matching files in source folder",
@@ -387,11 +679,17 @@ constexpr LangStrings kEnStrings = {
     L"No phone detected (connect via USB and choose File Transfer mode)",
     L"Removable Drives (USB / SD)",
     L"Back to Local Folder",
+    L"Browse Phone Folders...",
     L"Refresh Connected Devices",
+    L"[Phone] ",
+    L"[Drive] ",
     L"Select Folder (Local / Phone Storage)",
     L"Local PC",
     L"Phone Storage",
     L"Browse Local Folder...",
+    L"Local Disk (",
+    L"Drive",
+    L"Removable Drive",
     L"Select a phone or phone storage folder (double-click to open, click OK to select):",
     L"No connected phone was detected.\r\n\r\nPlease connect your phone via USB, unlock the screen, and choose File Transfer (MTP) in USB settings.\r\nPhones in USB Mass Storage mode will appear under removable drives.",
     L"Cannot access phone storage. Please make sure the phone is unlocked, set to File Transfer (MTP), and data access is allowed.",
@@ -424,6 +722,7 @@ constexpr LangStrings kEnStrings = {
     L"New Folder",
     L"Enter new folder name:",
     L"Export Gather Log",
+    L"Text Log Files (*.txt)\0*.txt\0All Files (*.*)\0*.*\0",
     L"No gather record to export yet. Please run a gather operation first.",
     L"FileGather Operation Log",
     L"Timestamp: ",
@@ -505,6 +804,267 @@ constexpr LangStrings kEnStrings = {
     L"Cancel",
 };
 
+constexpr LangStrings kRuStrings = {
+    ActiveLang::Ru,
+
+    // Brand & Header
+    L"FileGather — Сборщик файлов",
+    L"FileGather",
+    L"Сборщик файлов",
+    L"Язык",
+    L"О программе",
+    L"Параметры",
+    L"Начать сбор",
+    L"Стоп",
+    L"Как в системе",
+    kLangMenuZhCN,
+    kLangMenuZhTW,
+    kLangMenuEnUS,
+    kLangMenuRuRU,
+
+    // About dialog
+    L"О программе FileGather",
+    L"FileGather",
+    L"Сборщик файлов",
+    L"Версия: ",
+    L"Архитектура: ",
+    L"Автор: @bg2foa",
+    L"Репозиторий GitHub: ",
+    kGitHubRepoLabel,
+    L"OK",
+    L"Установленная",
+    L"Портативная",
+
+    // Gather options button & modal dialog
+    L"Параметры сбора файлов",
+    L"Действие",
+    {
+        L"Переместить (вырезать)",
+        L"Копировать (сохранить оригиналы)",
+    },
+    {
+        L"Переместить",
+        L"Копировать",
+    },
+    L"Область",
+    {
+        L"Включая все подпапки (рекурсивно)",
+        L"Только текущая папка (без подпапок)",
+    },
+    {
+        L"С подпапками",
+        L"Текущая папка",
+    },
+    L"При совпадении",
+    {
+        L"Автонумерация (+1)",
+        L"Пропускать существующие",
+        L"Заменять более новые",
+        L"Перезаписывать существующие",
+    },
+    L"Структура",
+    {
+        L"Плоско в целевую папку",
+        L"По подпапкам расширений",
+    },
+    L"Удалять пустые подпапки",
+    L"Пропускать одинаковые",
+
+    L"Типы и расширения файлов",
+    L"(предустановки фиксированы)",
+    {
+        L"Изображения",
+        L"Видео",
+        L"Аудио",
+        L"Документы",
+        L"Архивы",
+        L"Установщики",
+        L"Код и конфиги",
+        L"Все файлы",
+    },
+    {
+        L"(.jpg, .jpeg, .png, .gif, .bmp, .webp, .svg, .ico, .tif, .tiff, .heic)",
+        L"(.mp4, .mkv, .avi, .mov, .wmv, .flv, .webm, .m4v, .ts, .rmvb)",
+        L"(.mp3, .wav, .flac, .aac, .ogg, .wma, .m4a, .opus)",
+        L"(.pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .txt, .md, .csv, .rtf)",
+        L"(.zip, .rar, .7z, .tar, .gz, .bz2, .xz, .cab, .iso)",
+        L"(.exe, .msi, .msix, .appx)",
+        L"(.c, .cpp, .h, .py, .java, .js, .html, .css, .json, .xml, .yml, .ini)",
+        L"(*.*)",
+    },
+
+    L"Другие",
+    L"напр. .jpg, .png (через запятую)",
+    L"Допустимы только латинские буквы, цифры, точка (.) и запятая (,).",
+    L"Отмечено «Другие»; укажите хотя бы одно расширение.",
+    L"Неверный формат расширения. Вводите через запятую (напр. .jpg, .png).",
+    L"Выберите хотя бы один тип файлов или укажите расширение в «Другие».",
+    L"Тип не выбран",
+    L" (ещё ",
+    L")",
+    L" (+",
+    L")",
+    L" + ",
+    L" расш.",
+
+    // Upper toolbar icon tooltips
+    L"Сканировать подходящие файлы в исходной папке",
+    L"Переключить: показывать только подходящие файлы слева",
+    L"Добавить расширение выбранного файла в пользовательские",
+    L"Поменять местами исходную и целевую папки",
+    L"Сделать целевую папку совпадающей с исходной",
+    L"Создать подпапку в целевой папке",
+    L"Открыть целевую папку в Проводнике Windows",
+    L"Экспортировать журнал текущего сбора (.txt)",
+    L"Очистить пути, фильтры и прогресс",
+    L"Открыть параметры сбора (действие, область, типы и расширения)",
+
+    // Dual panes & middle vertical rail
+    L"Исходная папка",
+    L"Целевая папка",
+    L"Телефон",
+    L"Обзор папки",
+    L"Новая папка",
+    L"Открыть текущую папку в Проводнике Windows",
+    L"Назад",
+    L"Вперёд",
+    L"На уровень выше",
+    L"Обновить список текущей папки",
+    L"Назначить выбранную слева папку целевой (→)",
+    L"Назначить выбранную справа папку исходной (←)",
+    L"Указать целевую папку равной исходной (=)",
+    L"Обновить обе панели",
+
+    // Portable phone storage menu & picker
+    L"Подключённая память телефона (нажмите для выбора)",
+    L"Телефон не обнаружен (подключите по USB в режиме передачи файлов)",
+    L"Съёмные диски (USB / SD)",
+    L"Вернуться в локальную папку",
+    L"Обзор папок телефона...",
+    L"Обновить подключённые устройства",
+    L"[Тел.] ",
+    L"[Диск] ",
+    L"Выбор папки (Компьютер / Телефон)",
+    L"Этот компьютер",
+    L"Телефон",
+    L"Выбрать локальную папку...",
+    L"Локальный диск (",
+    L"Диск",
+    L"Съёмный диск",
+    L"Выберите телефон или папку памяти телефона (дважды нажмите для входа, затем OK):",
+    L"Подключённый телефон не обнаружен.\r\n\r\nПодключите телефон по USB, разблокируйте экран и выберите режим «Передача файлов / MTP».\r\nТелефоны в режиме USB-накопителя отображаются в списке съёмных дисков.",
+    L"Нет доступа к памяти телефона. Убедитесь, что телефон разблокирован, выбран режим MTP и разрешён доступ к данным.",
+    L"Чтение каталога памяти телефона, подождите...",
+    L"Обнаружен телефон: ",
+    L"Телефон отключён; выполнен возврат в локальную папку.",
+    L"Переключено на память телефона: ",
+    L"Создана новая папка в памяти телефона: ",
+    L"Сначала откройте том памяти телефона (например, внутреннюю память), чтобы создать папку.",
+    L"Устройство",
+    L"Память телефона",
+    L"Подключённые устройства",
+    L"Открыть память телефона в Проводнике Windows",
+
+    // ListView columns & item type labels
+    L"Имя",
+    L"Размер",
+    L"Дата изменения",
+    L"Тип",
+    L"[..] На уровень выше",
+    L"Родительская",
+    L"Папка",
+    L" файл",
+    L"Файл",
+    L"Совпадения",
+
+    // Dialog titles
+    L"Выбор исходной папки",
+    L"Выбор целевой папки",
+    L"Новая папка",
+    L"Введите имя новой папки:",
+    L"Экспорт журнала сбора",
+    L"Текстовые файлы журнала (*.txt)\0*.txt\0Все файлы (*.*)\0*.*\0",
+    L"Пока нет записей для экспорта. Сначала выполните сбор файлов.",
+    L"Журнал операций FileGather",
+    L"Время: ",
+    L"Исходная папка: ",
+    L"Целевая папка: ",
+    L"Действие: ",
+    L"Область: ",
+    L"Структура: ",
+    L"Итоги: ",
+    L"Перемещено: ",
+    L", скопировано: ",
+    L", пропущено: ",
+    L", очищено папок: ",
+    L", ошибок: ",
+    L", объём: ",
+    L"Перемещено",
+    L"Скопировано",
+    L"Пропущено",
+    L"Ошибка",
+
+    // Status & messages
+    L"Готово. Укажите исходную и целевую папки, настройте правила в «Параметры» и нажмите «Начать сбор».",
+    L"Поиск подходящих файлов, подождите...",
+    L"Операция отменена.",
+    L"Сначала выберите или введите корректную исходную папку.",
+    L"Сначала выберите или введите целевую папку.",
+    L"Выбранная исходная папка не существует. Проверьте путь.",
+    L"Не удалось создать целевую папку. Проверьте путь и права доступа.",
+    L"Неверные настройки типов или расширений. Проверьте «Параметры».",
+    L"В исходной папке не найдено подходящих файлов.",
+    L"Сначала выберите файл в левой панели, чтобы извлечь его расширение.",
+    L"Целевая папка установлена равной исходной.",
+    L"Исходная и целевая папки поменяны местами.",
+    L"Выбранная папка слева назначена целевой.",
+    L"Выбранная папка справа назначена исходной.",
+    L"Содержимое папок обновлено.",
+    L"Создана новая папка: ",
+    L"Не удалось создать папку. Проверьте имя и убедитесь, что она не существует.",
+    L"Целевая папка не существует и не может быть открыта в Проводнике.",
+    L"Журнал сбора сохранён: ",
+    L"Не удалось сохранить журнал. Проверьте путь и права на запись.",
+    L"Левая панель переключена в предпросмотр совпадений.",
+    L"Левая панель переключена в режим обзора папок.",
+    L"Добавлено расширение в «Другие»: ",
+    L"Пути и состояние сброшены.",
+    L"Параметры сбора обновлены.",
+    L"Все подходящие файлы уже находятся в целевой папке; перемещение не требуется.",
+    L"Остановка сбора файлов, подождите...",
+    L"Подготовка к перемещению файлов...",
+    L"Подготовка к копированию файлов...",
+    L"Операция не выполнена. Проверьте параметры и права доступа.",
+    L"Ошибка ввода-вывода. Проверьте права доступа и свободное место на диске.",
+
+    // Dynamic formatting fragments
+    L"Сканирование завершено: найдено ",
+    L" файл(а) (объём ",
+    L").",
+    L" (",
+    L" уже в целевой папке)",
+    L" файл(а) (",
+    L" Пропущено ",
+    L";",
+    L" Очищено папок ",
+    L";",
+    L" Ошибок ",
+    L"!",
+    L"",
+    L" объект(ов)",
+    L" · Совпало ",
+    L"",
+    L" · Последний сбор +",
+    L"(Путь не найден)",
+    L"Остановить текущую операцию сбора файлов?",
+    L"Предупреждение",
+    L"Ошибка",
+    L"Сбор завершён",
+    L"Информация",
+    L"OK",
+    L"Отмена",
+};
+
 constexpr const wchar_t* kRegPrefsKey = L"Software\\FileGather";
 constexpr const wchar_t* kRegLangVal  = L"Language";
 
@@ -521,8 +1081,15 @@ LangMode load_lang_mode() {
                              reinterpret_cast<LPBYTE>(buf), &sz) == ERROR_SUCCESS &&
             type == REG_SZ) {
             RegCloseKey(hKey);
+            if (_wcsicmp(buf, L"zh-TW") == 0 || _wcsicmp(buf, L"zh-HK") == 0 ||
+                _wcsicmp(buf, L"zh-MO") == 0 || _wcsicmp(buf, L"zh-Hant") == 0) {
+                return LangMode::ZhTW;
+            }
             if (_wcsicmp(buf, L"en-US") == 0 || _wcsicmp(buf, L"en") == 0) {
                 return LangMode::EnUS;
+            }
+            if (_wcsicmp(buf, L"ru-RU") == 0 || _wcsicmp(buf, L"ru") == 0) {
+                return LangMode::RuRU;
             }
             if (_wcsicmp(buf, L"system") == 0) {
                 return LangMode::System;
@@ -541,7 +1108,9 @@ void save_lang_mode(LangMode mode) {
         return;
     }
     const wchar_t* val = L"zh-CN";
-    if (mode == LangMode::EnUS) val = L"en-US";
+    if (mode == LangMode::ZhTW) val = L"zh-TW";
+    else if (mode == LangMode::EnUS) val = L"en-US";
+    else if (mode == LangMode::RuRU) val = L"ru-RU";
     else if (mode == LangMode::System) val = L"system";
     RegSetValueExW(hKey, kRegLangVal, 0, REG_SZ,
                    reinterpret_cast<const BYTE*>(val),
@@ -549,15 +1118,128 @@ void save_lang_mode(LangMode mode) {
     RegCloseKey(hKey);
 }
 
+ActiveLang locale_name_to_lang(const std::wstring& locale_name) {
+    if (locale_name.size() >= 2) {
+        std::wstring low = locale_name;
+        for (auto& ch : low) {
+            if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
+        }
+        if (low.rfind(L"zh", 0) == 0) {
+            if (low == L"zh-tw" || low == L"zh-hk" || low == L"zh-mo" ||
+                low.rfind(L"zh-hant", 0) == 0) {
+                return ActiveLang::ZhTW;
+            }
+            return ActiveLang::ZhCN;
+        }
+        if (low == L"ru" || low.rfind(L"ru-", 0) == 0) {
+            return ActiveLang::Ru;
+        }
+        if (low == L"en" || low.rfind(L"en-", 0) == 0) {
+            return ActiveLang::En;
+        }
+    }
+    return ActiveLang::En;
+}
+
+ActiveLang lang_id_to_active_lang(unsigned short lang_id) {
+    WORD prim = PRIMARYLANGID(lang_id);
+    WORD sub  = SUBLANGID(lang_id);
+    if (prim == LANG_CHINESE) {
+        if (sub == SUBLANG_CHINESE_TRADITIONAL || sub == SUBLANG_CHINESE_HONGKONG ||
+            sub == SUBLANG_CHINESE_MACAU) {
+            return ActiveLang::ZhTW;
+        }
+        return ActiveLang::ZhCN;
+    }
+    if (prim == LANG_RUSSIAN) return ActiveLang::Ru;
+    return ActiveLang::En;
+}
+
+ActiveLang detect_system_lang() {
+    wchar_t loc[LOCALE_NAME_MAX_LENGTH]{};
+    if (GetUserDefaultLocaleName(loc, LOCALE_NAME_MAX_LENGTH) > 0 && loc[0] != L'\0') {
+        std::wstring low = loc;
+        for (auto& ch : low) {
+            if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
+        }
+        if (low.rfind(L"zh", 0) == 0 || low == L"ru" || low.rfind(L"ru-", 0) == 0 ||
+            low == L"en" || low.rfind(L"en-", 0) == 0) {
+            return locale_name_to_lang(low);
+        }
+    }
+    return lang_id_to_active_lang(GetUserDefaultUILanguage());
+}
+
 ActiveLang resolve_lang(LangMode mode) {
-    if (mode == LangMode::ZhCN) return ActiveLang::Zh;
+    if (mode == LangMode::ZhCN) return ActiveLang::ZhCN;
+    if (mode == LangMode::ZhTW) return ActiveLang::ZhTW;
     if (mode == LangMode::EnUS) return ActiveLang::En;
-    LANGID lid = GetUserDefaultUILanguage();
-    return (PRIMARYLANGID(lid) == LANG_CHINESE) ? ActiveLang::Zh : ActiveLang::En;
+    if (mode == LangMode::RuRU) return ActiveLang::Ru;
+    return detect_system_lang();
 }
 
 const LangStrings& get_strings(ActiveLang lang) {
-    return lang == ActiveLang::En ? kEnStrings : kZhStrings;
+    switch (lang) {
+        case ActiveLang::ZhTW: return kZhTWStrings;
+        case ActiveLang::En:   return kEnStrings;
+        case ActiveLang::Ru:   return kRuStrings;
+        case ActiveLang::ZhCN:
+        default:               return kZhCNStrings;
+    }
+}
+
+std::vector<LangMenuOption> get_ordered_language_options() {
+    // 规则：简中第一、繁中第二，其余语言按英文名称首字母升序排列
+    std::vector<LangMenuOption> opts = {
+        { LangMode::ZhCN, kLangMenuZhCN, "Chinese (Simplified)" },
+        { LangMode::ZhTW, kLangMenuZhTW, "Chinese (Traditional)" },
+        { LangMode::EnUS, kLangMenuEnUS, "English" },
+        { LangMode::RuRU, kLangMenuRuRU, "Russian" },
+    };
+    std::stable_sort(opts.begin(), opts.end(), [](const LangMenuOption& a, const LangMenuOption& b) {
+        auto rank = [](LangMode m) -> int {
+            if (m == LangMode::ZhCN) return 0;
+            if (m == LangMode::ZhTW) return 1;
+            return 2;
+        };
+        int ra = rank(a.mode);
+        int rb = rank(b.mode);
+        if (ra != rb) return ra < rb;
+        if (ra == 2) {
+            const unsigned char* pa = reinterpret_cast<const unsigned char*>(a.en_sort_key);
+            const unsigned char* pb = reinterpret_cast<const unsigned char*>(b.en_sort_key);
+            while (*pa && *pb) {
+                unsigned char ca = static_cast<unsigned char>(to_ascii_lower(static_cast<char>(*pa)));
+                unsigned char cb = static_cast<unsigned char>(to_ascii_lower(static_cast<char>(*pb)));
+                if (ca != cb) return ca < cb;
+                ++pa;
+                ++pb;
+            }
+            return *pa < *pb;
+        }
+        return false;
+    });
+    return opts;
+}
+
+const wchar_t* ui_font_family(ActiveLang lang) {
+    switch (lang) {
+        case ActiveLang::ZhTW: return L"Microsoft JhengHei UI";
+        case ActiveLang::En:
+        case ActiveLang::Ru:   return L"Segoe UI";
+        case ActiveLang::ZhCN:
+        default:               return L"Microsoft YaHei UI";
+    }
+}
+
+UiLang active_to_core_lang(ActiveLang lang) {
+    switch (lang) {
+        case ActiveLang::ZhTW: return UiLang::ZhTW;
+        case ActiveLang::En:   return UiLang::En;
+        case ActiveLang::Ru:   return UiLang::Ru;
+        case ActiveLang::ZhCN:
+        default:               return UiLang::ZhCN;
+    }
 }
 
 } // namespace fg::gui

@@ -26,6 +26,19 @@ namespace {
 
 constexpr UINT_PTR kTooltipTimerId = 9001;
 
+HFONT create_lang_font(ActiveLang lang, int px, UINT dpi, int weight, bool italic = false) {
+    auto mk = [&](const wchar_t* face) -> HFONT {
+        return CreateFontW(-ScaleDpi(px, dpi ? dpi : 96), 0, 0, 0, weight,
+                           FALSE, italic ? TRUE : FALSE, FALSE,
+                           DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                           CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+    };
+    HFONT f = mk(ui_font_family(lang));
+    if (!f && lang == ActiveLang::ZhTW) f = mk(L"Microsoft YaHei UI");
+    if (!f) f = mk(L"Segoe UI");
+    return f;
+}
+
 std::vector<std::wstring> split_and_validate_other_exts(const std::wstring& raw, bool& ok) {
     ok = false;
     std::vector<std::wstring> out;
@@ -158,20 +171,20 @@ bool resolve_config_extensions(const GatherOptionsConfig& cfg,
             out_short_desc += custom_selected[i];
         }
         if (custom_selected.size() > limit) {
-            out_short_desc += (lang == ActiveLang::En)
-                ? (L" (+" + std::to_wstring(custom_selected.size() - limit) + L")")
-                : (L" 等" + std::to_wstring(custom_selected.size()) + L"项");
+            out_short_desc += std::wstring(S10n.fmt_ext_more_prefix)
+                           + std::to_wstring(custom_selected.size() - limit)
+                           + S10n.fmt_ext_more_suffix;
         }
     } else {
         out_short_desc = cats_selected[0];
         if (cats_selected.size() > 1) {
-            out_short_desc += (lang == ActiveLang::En)
-                ? (L" (+" + std::to_wstring(cats_selected.size() - 1) + L")")
-                : (L"等" + std::to_wstring(cats_selected.size()) + L"类");
+            out_short_desc += std::wstring(S10n.fmt_cat_more_prefix)
+                           + std::to_wstring(cats_selected.size())
+                           + S10n.fmt_cat_more_suffix;
         }
-        out_short_desc += (lang == ActiveLang::En)
-            ? (L" + " + std::to_wstring(custom_selected.size()) + L" ext")
-            : (L" + " + std::to_wstring(custom_selected.size()) + L"项扩展名");
+        out_short_desc += std::wstring(S10n.fmt_custom_ext_mid)
+                       + std::to_wstring(custom_selected.size())
+                       + S10n.fmt_custom_ext_suffix;
     }
     return !out_exts.empty();
 }
@@ -554,7 +567,7 @@ struct AboutDlgState {
     std::wstring version;
     std::wstring arch;
     std::wstring edition;
-    ActiveLang lang = ActiveLang::Zh;
+    ActiveLang lang = ActiveLang::ZhCN;
     HFONT font_ui = nullptr;
     HFONT font_link = nullptr;
     HFONT font_title = nullptr;
@@ -566,9 +579,9 @@ struct AboutDlgState {
     bool tracking = false;
     bool done = false;
     RECT rc_link{};
-    int client_w = 380;
+    int client_w = 388;
     int ftr_y = 182;
-    int ok_w = 72;
+    int ok_w = 74;
 
     int S(int px) const { return ScaleDpi(px, dpi); }
 };
@@ -617,15 +630,9 @@ LRESULT CALLBACK AboutWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->dpi = GetDpiForWindow(hwnd);
             if (!st->dpi) st->dpi = 96;
             st->icon_app = LoadIconW(st->hinst, MAKEINTRESOURCEW(101));
-            st->font_ui = CreateFontW(-st->S(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                      CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-            st->font_link = CreateFontW(-st->S(13), 0, 0, 0, FW_NORMAL, FALSE, TRUE, FALSE,
-                                        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                        CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-            st->font_title = CreateFontW(-st->S(21), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-                                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                         CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+            st->font_ui    = create_lang_font(st->lang, 13, st->dpi, FW_NORMAL,   false);
+            st->font_link  = create_lang_font(st->lang, 13, st->dpi, FW_NORMAL,   true);
+            st->font_title = create_lang_font(st->lang, 21, st->dpi, FW_BOLD,     false);
             st->br_bg = CreateSolidBrush(Palette::Bg);
             st->br_footer = CreateSolidBrush(Palette::Surface);
 
@@ -868,7 +875,7 @@ struct OptionsDlgState {
     HINSTANCE hinst = nullptr;
     HICON icon_app = nullptr;
     UINT dpi = 96;
-    ActiveLang lang = ActiveLang::Zh;
+    ActiveLang lang = ActiveLang::ZhCN;
     GatherOptionsConfig cfg;
     bool accepted = false;
     bool done = false;
@@ -1119,23 +1126,43 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->dpi = GetDpiForWindow(hwnd);
             if (!st->dpi) st->dpi = 96;
             st->icon_app = LoadIconW(st->hinst, MAKEINTRESOURCEW(101));
-            st->font_ui = CreateFontW(-st->S(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                      CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-            st->font_bold = CreateFontW(-st->S(13), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-                                        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                        CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-            st->font_small = CreateFontW(-st->S(12), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                         CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+            st->font_ui    = create_lang_font(st->lang, 13, st->dpi, FW_NORMAL,   false);
+            st->font_bold  = create_lang_font(st->lang, 13, st->dpi, FW_SEMIBOLD, false);
+            st->font_small = create_lang_font(st->lang, 12, st->dpi, FW_NORMAL,   false);
             st->br_bg = CreateSolidBrush(Palette::Bg);
             st->br_surface = CreateSolidBrush(Palette::Surface);
 
-            const bool is_en = (st->lang == ActiveLang::En);
             const auto& S10n = get_strings(st->lang);
             const int L = 22;
-            const int W = is_en ? 528 : 508;
-            const int lbl_w = is_en ? 94 : 82;
+            int W = 508;
+            int lbl_w = 82;
+            int cleanup_w = 210;
+            int skip_x = L + 226;
+            int skip_w = 240;
+            int sec_w = 112;
+            int hint_x = L + 116;
+            int hint_w = 220;
+            int cat_lbl_w = 102;
+            int can_w = 78;
+            int ok_w = 78;
+
+            if (st->lang == ActiveLang::En) {
+                W = 532; lbl_w = 94;
+                cleanup_w = 226; skip_x = L + 234; skip_w = 254;
+                sec_w = 166; hint_x = L + 170; hint_w = 230;
+                cat_lbl_w = 136; can_w = 92; ok_w = 84;
+            } else if (st->lang == ActiveLang::ZhTW) {
+                W = 532; lbl_w = 90;
+                cleanup_w = 220; skip_x = L + 232; skip_w = 270;
+                sec_w = 126; hint_x = L + 132; hint_w = 250;
+                cat_lbl_w = 118; can_w = 78; ok_w = 78;
+            } else if (st->lang == ActiveLang::Ru) {
+                W = 640; lbl_w = 126;
+                cleanup_w = 256; skip_x = L + 266; skip_w = 350;
+                sec_w = 206; hint_x = L + 214; hint_w = 390;
+                cat_lbl_w = 138; can_w = 108; ok_w = 92;
+            }
+
             const int cmb_x = L + lbl_w + 4;
             const int cmb_w = W - lbl_w - 4;
 
@@ -1189,14 +1216,12 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->h_cmb_organize = mk_cmb(S10n.org_labels, 2, st->cfg.organize_idx, cmb_x, 120, cmb_w, ID_OPT_ORGANIZE);
 
             // 附加选项两个复选框 (y=154)
-            st->h_chk_cleanup  = mk_chk(S10n.chk_cleanup_empty,  st->cfg.cleanup_empty,  L,       154, is_en ? 226 : 210, 24, ID_OPT_CLEANUP);
-            st->h_chk_skipsame = mk_chk(S10n.chk_skip_same_size, st->cfg.skip_same_size, L + (is_en ? 234 : 226), 154, is_en ? 240 : 240, 24, ID_OPT_SKIPSAME);
+            st->h_chk_cleanup  = mk_chk(S10n.chk_cleanup_empty,  st->cfg.cleanup_empty,  L,      154, cleanup_w, 24, ID_OPT_CLEANUP);
+            st->h_chk_skipsame = mk_chk(S10n.chk_skip_same_size, st->cfg.skip_same_size, skip_x, 154, skip_w,    24, ID_OPT_SKIPSAME);
 
             // 5. 文件类型与扩展名 / File Types and Extensions
-            mk_lbl(S10n.opts_sec_type_ext, L, 192, is_en ? 166 : 112, 22, st->font_ui);
-            mk_lbl(S10n.opts_filetype_hint, L + (is_en ? 170 : 116), 192, 220, 22, st->font_small);
-
-            const int cat_lbl_w = is_en ? 136 : 102;
+            mk_lbl(S10n.opts_sec_type_ext,   L,      192, sec_w,  22, st->font_ui);
+            mk_lbl(S10n.opts_filetype_hint,  hint_x, 192, hint_w, 22, st->font_small);
             for (int i = 0; i < 8; ++i) {
                 int ry = 218 + i * 26;
                 st->h_cat_cb[i] = mk_chk(S10n.preset_labels[i],
@@ -1234,8 +1259,6 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             // 底部 取消 / 确定 按钮 (y=502)
-            const int can_w = is_en ? 92 : 78;
-            const int ok_w  = is_en ? 84 : 78;
             auto mk_btn = [&](const wchar_t* txt, int x, int y, int w, int h, int id) -> HWND {
                 HWND b = CreateWindowExW(0, L"BUTTON", txt,
                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | (id == ID_OPT_BTN_OK ? BS_DEFPUSHBUTTON : 0),
@@ -1314,17 +1337,10 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             auto* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
             if (dis && dis->CtlType == ODT_BUTTON && st) {
                 FlatButtonState bs;
-                const bool is_en = (st->lang == ActiveLang::En);
                 const bool is_ok = (dis->CtlID == ID_OPT_BTN_OK);
                 bs.style = is_ok ? FlatBtnStyle::Primary : FlatBtnStyle::Secondary;
                 bs.hovered = (st->hov_btn == dis->hwndItem);
-                if (is_ok) {
-                    draw_flat_button(*dis, bs, st->font_ui);
-                } else {
-                    // Cancel button hovered state
-                    draw_flat_button(*dis, bs, st->font_ui);
-                }
-                (void)is_en;
+                draw_flat_button(*dis, bs, st->font_ui);
                 return TRUE;
             }
             break;
@@ -1456,6 +1472,7 @@ struct FlatPromptState {
     HINSTANCE hinst = nullptr;
     HICON icon_app = nullptr;
     UINT dpi = 96;
+    ActiveLang lang = ActiveLang::ZhCN;
     std::wstring title;
     std::wstring message;
     std::wstring confirm_text;
@@ -1472,6 +1489,7 @@ struct FlatPromptState {
     HWND h_edit = nullptr;
     int result = 0;
     bool done = false;
+    int client_w = 400;
 
     int S(int px) const { return ScaleDpi(px, dpi); }
 };
@@ -1491,14 +1509,11 @@ LRESULT CALLBACK FlatPromptWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->dpi = GetDpiForWindow(hwnd);
             if (!st->dpi) st->dpi = 96;
             st->icon_app = LoadIconW(st->hinst, MAKEINTRESOURCEW(101));
-            st->font_ui = CreateFontW(-st->S(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                      CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-            st->font_title = CreateFontW(-st->S(14), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-                                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                         CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+            st->font_ui    = create_lang_font(st->lang, 13, st->dpi, FW_NORMAL, false);
+            st->font_title = create_lang_font(st->lang, 14, st->dpi, FW_BOLD,   false);
             st->br_bg = CreateSolidBrush(Palette::Bg);
 
+            const int cw = st->client_w;
             auto mk_btn = [&](const wchar_t* txt, int x, int y, int w, int h, int id) -> HWND {
                 HWND b = CreateWindowExW(0, L"BUTTON", txt,
                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW | (id == IDOK ? BS_DEFPUSHBUTTON : 0),
@@ -1514,7 +1529,7 @@ LRESULT CALLBACK FlatPromptWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (st->has_input) {
                 st->h_edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", st->input_value.c_str(),
                                               WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
-                                              st->S(24), st->S(88), st->S(352), st->S(26),
+                                              st->S(24), st->S(88), st->S(cw - 48), st->S(26),
                                               hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(200)),
                                               st->hinst, nullptr);
                 if (st->h_edit) {
@@ -1524,12 +1539,14 @@ LRESULT CALLBACK FlatPromptWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
             }
 
+            int single_w = (st->lang == ActiveLang::Ru) ? 104 : 84;
+            int dual_w   = (st->lang == ActiveLang::Ru) ? 114 : 88;
             if (st->cancel_text.empty()) {
-                st->h_btn_right = mk_btn(st->confirm_text.c_str(), 296, btn_y, 80, 28, IDOK);
+                st->h_btn_right = mk_btn(st->confirm_text.c_str(), cw - 24 - single_w, btn_y, single_w, 28, IDOK);
                 SetFocus(st->h_btn_right);
             } else {
-                st->h_btn_left  = mk_btn(st->cancel_text.c_str(), 200, btn_y, 84, 28, IDCANCEL);
-                st->h_btn_right = mk_btn(st->confirm_text.c_str(), 292, btn_y, 84, 28, IDOK);
+                st->h_btn_left  = mk_btn(st->cancel_text.c_str(),  cw - 24 - dual_w * 2 - 8, btn_y, dual_w, 28, IDCANCEL);
+                st->h_btn_right = mk_btn(st->confirm_text.c_str(), cw - 24 - dual_w,            btn_y, dual_w, 28, IDOK);
                 if (!st->h_edit) SetFocus(st->h_btn_right);
             }
             return 0;
@@ -1670,7 +1687,9 @@ int run_flat_prompt_modal(HWND owner, FlatPromptState& st) {
     if (!st.dpi) st.dpi = 96;
 
     int client_h = st.has_input ? 172 : 160;
-    RECT rc{0, 0, ScaleDpi(400, st.dpi), ScaleDpi(client_h, st.dpi)};
+    int cw_base = (st.lang == ActiveLang::Ru) ? 460 : 400;
+    st.client_w = cw_base;
+    RECT rc{0, 0, ScaleDpi(cw_base, st.dpi), ScaleDpi(client_h, st.dpi)};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
     AdjustWindowRectEx(&rc, style, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);
     int w = rc.right - rc.left;
@@ -1735,6 +1754,15 @@ void show_about_dialog(HWND owner, UINT dpi, const std::wstring& version,
     st.arch = arch;
     st.edition = edition;
     st.lang = lang;
+    if (lang == ActiveLang::En) {
+        st.client_w = 404; st.ok_w = 74;
+    } else if (lang == ActiveLang::ZhTW) {
+        st.client_w = 396; st.ok_w = 74;
+    } else if (lang == ActiveLang::Ru) {
+        st.client_w = 456; st.ok_w = 84;
+    } else {
+        st.client_w = 384; st.ok_w = 72;
+    }
 
     RECT win_rc{0, 0, st.S(st.client_w), st.S(st.ftr_y + 54)};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
@@ -1799,8 +1827,11 @@ bool show_gather_options_dialog(HWND owner, UINT dpi, GatherOptionsConfig& cfg, 
     st.lang = lang;
     st.cfg = cfg;
 
-    const bool is_en = (lang == ActiveLang::En);
-    RECT win_rc{0, 0, st.S(is_en ? 572 : 552), st.S(542)};
+    int opt_win_w = 556;
+    if (lang == ActiveLang::En) opt_win_w = 576;
+    else if (lang == ActiveLang::ZhTW) opt_win_w = 576;
+    else if (lang == ActiveLang::Ru) opt_win_w = 684;
+    RECT win_rc{0, 0, st.S(opt_win_w), st.S(542)};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
     AdjustWindowRectEx(&win_rc, style, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);
     int w = win_rc.right - win_rc.left;
@@ -1848,6 +1879,7 @@ void show_flat_message_dialog(HWND owner, UINT, const std::wstring& title,
                               ActiveLang lang) {
     const auto& S10n = get_strings(lang);
     FlatPromptState st;
+    st.lang = lang;
     st.title = title;
     st.message = message;
     st.confirm_text = S10n.btn_ok;
@@ -1860,8 +1892,9 @@ bool show_flat_confirm_dialog(HWND owner, UINT, const std::wstring& title,
                               const std::wstring& confirm_text,
                               const std::wstring& cancel_text,
                               bool danger_confirm,
-                              ActiveLang) {
+                              ActiveLang lang) {
     FlatPromptState st;
+    st.lang = lang;
     st.title = title;
     st.message = message;
     st.confirm_text = confirm_text;
@@ -1876,6 +1909,7 @@ bool show_flat_input_dialog(HWND owner, UINT, const std::wstring& title,
                             ActiveLang lang) {
     const auto& S10n = get_strings(lang);
     FlatPromptState st;
+    st.lang = lang;
     st.title = title;
     st.message = prompt;
     st.confirm_text = S10n.btn_ok;
@@ -1913,7 +1947,7 @@ struct PickStorageState {
     HICON icon_app = nullptr;
     UINT dpi = 96;
     std::wstring title;
-    ActiveLang lang = ActiveLang::Zh;
+    ActiveLang lang = ActiveLang::ZhCN;
     bool phone_tab = false;
     std::wstring local_path;
     std::wstring phone_path = L"mtp://";
@@ -2089,7 +2123,7 @@ LRESULT CALLBACK PickerHeaderSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     return DefSubclassProc(hwnd, msg, wp, lp);
 }
 
-void resize_picker_columns(HWND lv, bool is_en, UINT dpi) {
+void resize_picker_columns(HWND lv, ActiveLang lang, UINT dpi) {
     if (!lv) return;
     RECT crc{};
     GetClientRect(lv, &crc);
@@ -2099,10 +2133,20 @@ void resize_picker_columns(HWND lv, bool is_en, UINT dpi) {
     int sb = has_vsb ? GetSystemMetrics(SM_CXVSCROLL) : 0;
     int usable = std::max(ScaleDpi(180, dpi), total - sb - ScaleDpi(2, dpi));
 
-    int c0 = is_en ? (usable * 36 / 100) : (usable * 38 / 100);
-    int c1 = is_en ? (usable * 16 / 100) : (usable * 18 / 100);
-    int c2 = is_en ? (usable * 29 / 100) : (usable * 26 / 100);
-    int c3 = std::max(ScaleDpi(60, dpi), usable - c0 - c1 - c2);
+    int c0 = usable * 36 / 100;
+    int c1 = usable * 17 / 100;
+    int c2 = usable * 29 / 100;
+    int c3_min = ScaleDpi(68, dpi);
+    if (lang == ActiveLang::ZhTW) {
+        c3_min = ScaleDpi(98, dpi);
+        c2 = usable * 27 / 100;
+    } else if (lang == ActiveLang::Ru) {
+        c0 = usable * 38 / 100;
+        c1 = usable * 14 / 100;
+        c2 = usable * 29 / 100;
+        c3_min = ScaleDpi(112, dpi);
+    }
+    int c3 = std::max(c3_min, usable - c0 - c1 - c2);
 
     SendMessageW(lv, LVM_SETCOLUMNWIDTH, 0, MAKELPARAM(c0, 0));
     SendMessageW(lv, LVM_SETCOLUMNWIDTH, 1, MAKELPARAM(c1, 0));
@@ -2171,8 +2215,7 @@ void refresh_picker_phone_list(HWND hwnd, PickStorageState* st) {
     }
 
     HCURSOR old_cur = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
-    Status st_res = portable_list_entries(st->phone_path, st->list_entries,
-                                          (st->lang == ActiveLang::En) ? UiLang::En : UiLang::Zh);
+    Status st_res = portable_list_entries(st->phone_path, st->list_entries, active_to_core_lang(st->lang));
     if (old_cur) SetCursor(old_cur);
 
     if (!st_res.ok()) {
@@ -2207,7 +2250,7 @@ void refresh_picker_phone_list(HWND hwnd, PickStorageState* st) {
     EnableWindow(st->h_btn_ok, st->phone_tab ? (!pp.is_root && !pp.device_name.empty()) : !st->local_path.empty());
 
     SendMessageW(st->h_list, WM_SETREDRAW, TRUE, 0);
-    resize_picker_columns(st->h_list, st->lang == ActiveLang::En, st->dpi);
+    resize_picker_columns(st->h_list, st->lang, st->dpi);
     InvalidateRect(st->h_list, nullptr, TRUE);
     InvalidateRect(hwnd, nullptr, TRUE);
 }
@@ -2255,8 +2298,7 @@ void refresh_picker_local_list(HWND hwnd, PickStorageState* st) {
             row++;
         }
         std::vector<DirEntryInfo> all_e;
-        if (list_directory_entries(norm, all_e, false,
-                                   (st->lang == ActiveLang::En) ? UiLang::En : UiLang::Zh).ok()) {
+        if (list_directory_entries(norm, all_e, false, active_to_core_lang(st->lang)).ok()) {
             for (const auto& e : all_e) {
                 if (e.is_dir) st->list_entries.push_back(e);
             }
@@ -2295,14 +2337,14 @@ void refresh_picker_local_list(HWND hwnd, PickStorageState* st) {
             GetVolumeInformationW(root, vol, MAX_PATH, nullptr, nullptr, nullptr, nullptr, 0);
             std::wstring label = vol[0]
                 ? (std::wstring(vol) + L" (" + std::wstring(root, 2) + L")")
-                : (std::wstring((st->lang == ActiveLang::En) ? L"Local Disk (" : L"本地磁盘 (") + std::wstring(root, 2) + L")");
+                : (std::wstring(S10n.lbl_local_disk_prefix) + std::wstring(root, 2) + L")");
             DirEntryInfo di;
             di.name = label;
             di.full_path = root;
             di.is_dir = true;
             di.size_str = L"<DIR>";
             di.modified_str = L"";
-            di.type_str = (st->lang == ActiveLang::En) ? L"Drive" : L"磁盘";
+            di.type_str = S10n.lbl_drive_type;
             st->list_entries.push_back(di);
 
             LVITEMW lvi{};
@@ -2328,7 +2370,7 @@ void refresh_picker_local_list(HWND hwnd, PickStorageState* st) {
     }
 
     SendMessageW(st->h_list, WM_SETREDRAW, TRUE, 0);
-    resize_picker_columns(st->h_list, st->lang == ActiveLang::En, st->dpi);
+    resize_picker_columns(st->h_list, st->lang, st->dpi);
     InvalidateRect(st->h_list, nullptr, TRUE);
     InvalidateRect(hwnd, nullptr, TRUE);
 }
@@ -2371,7 +2413,7 @@ void layout_picker_tabs(PickStorageState* st) {
             else DeleteDC(hdc);
         }
         // 保底估算，确保任何情况下绝不遮挡字符
-        int min_safe = static_cast<int>(text.size()) * st->S(st->lang == ActiveLang::Zh ? 13 : 9);
+        int min_safe = static_cast<int>(text.size()) * st->S(st->lang == ActiveLang::ZhCN || st->lang == ActiveLang::ZhTW ? 13 : 9);
         return std::max(measured, min_safe);
     };
 
@@ -2412,15 +2454,21 @@ LRESULT CALLBACK PickStorageWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->dpi = st->passed_dpi ? st->passed_dpi : GetDpiForWindow(hwnd);
             if (!st->dpi) st->dpi = 96;
             st->icon_app = LoadIconW(st->hinst, MAKEINTRESOURCEW(101));
-            st->font_ui = CreateFontW(-st->S(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                      CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+            st->font_ui = create_lang_font(st->lang, 13, st->dpi, FW_NORMAL, false);
             st->br_bg = CreateSolidBrush(Palette::Bg);
             st->hover_tip.create(st->hinst, st->font_ui, st->dpi);
 
             const auto& S10n = get_strings(st->lang);
-            const bool is_en = (st->lang == ActiveLang::En);
-            const int W = is_en ? 548 : 516;
+            int W = 516;
+            int ok_w = 76;
+            int can_w = 76;
+            if (st->lang == ActiveLang::En) {
+                W = 548; ok_w = 82; can_w = 88;
+            } else if (st->lang == ActiveLang::ZhTW) {
+                W = 536; ok_w = 76; can_w = 76;
+            } else if (st->lang == ActiveLang::Ru) {
+                W = 592; ok_w = 94; can_w = 112;
+            }
             const int pad = 16;
             const int list_w = W - 2 * pad;
 
@@ -2514,16 +2562,16 @@ LRESULT CALLBACK PickStorageWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
             col.fmt = LVCFMT_LEFT;
             col.pszText = const_cast<wchar_t*>(S10n.col_name);
-            col.cx = st->S(is_en ? 180 : 166);
+            col.cx = st->S(st->lang == ActiveLang::Ru ? 160 : 172);
             SendMessageW(st->h_list, LVM_INSERTCOLUMNW, 0, reinterpret_cast<LPARAM>(&col));
             col.pszText = const_cast<wchar_t*>(S10n.col_size);
-            col.cx = st->S(is_en ? 70 : 66);
+            col.cx = st->S(st->lang == ActiveLang::Ru ? 78 : 68);
             SendMessageW(st->h_list, LVM_INSERTCOLUMNW, 1, reinterpret_cast<LPARAM>(&col));
             col.pszText = const_cast<wchar_t*>(S10n.col_modified);
-            col.cx = st->S(is_en ? 140 : 122);
+            col.cx = st->S(st->lang == ActiveLang::Ru ? 164 : 132);
             SendMessageW(st->h_list, LVM_INSERTCOLUMNW, 2, reinterpret_cast<LPARAM>(&col));
             col.pszText = const_cast<wchar_t*>(S10n.col_type);
-            col.cx = st->S(is_en ? 74 : 72);
+            col.cx = st->S(st->lang == ActiveLang::Ru ? 112 : 74);
             SendMessageW(st->h_list, LVM_INSERTCOLUMNW, 3, reinterpret_cast<LPARAM>(&col));
 
             if (HWND hdr = reinterpret_cast<HWND>(SendMessageW(st->h_list, LVM_GETHEADER, 0, 0))) {
@@ -2533,8 +2581,6 @@ LRESULT CALLBACK PickStorageWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             // 4. Compact bottom bar below divider (divider y=332..333, client bottom y=375 -> 42px bar; 28px buttons centered at y=340)
-            const int ok_w  = is_en ? 82 : 76;
-            const int can_w = is_en ? 88 : 76;
             const int btn_y = 340;
             const int btn_h = 28;
             st->h_btn_cancel = mk_text_btn(S10n.btn_cancel, pad + list_w - ok_w - 8 - can_w, btn_y, can_w, btn_h, ID_SP_BTN_CANCEL);
@@ -2919,8 +2965,11 @@ bool pick_storage_folder_dialog(HWND owner, UINT dpi, const std::wstring& title,
         st.phone_tab = start_on_phone_tab;
     }
 
-    const bool is_en_dlg = (lang == ActiveLang::En);
-    RECT win_rc{0, 0, st.S(is_en_dlg ? 548 : 516), st.S(375)};
+    int dlg_w_base = 516;
+    if (lang == ActiveLang::En) dlg_w_base = 548;
+    else if (lang == ActiveLang::ZhTW) dlg_w_base = 552;
+    else if (lang == ActiveLang::Ru) dlg_w_base = 624;
+    RECT win_rc{0, 0, st.S(dlg_w_base), st.S(375)};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
     AdjustWindowRectEx(&win_rc, style, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);
     int w = win_rc.right - win_rc.left;

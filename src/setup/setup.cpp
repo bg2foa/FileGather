@@ -52,6 +52,223 @@ std::wstring local_utf8_to_wide(const std::string& s) {
     return out;
 }
 
+using SetupLang = fg::setup_path::SetupLang;
+
+struct SetupStrings {
+    const wchar_t* win_title;
+    const wchar_t* header_title;
+    const wchar_t* subtitle_suffix;
+    const wchar_t* lbl_install_dir;
+    const wchar_t* btn_browse;
+    const wchar_t* lbl_options;
+    const wchar_t* chk_shell_menu;
+    const wchar_t* chk_start_menu;
+    const wchar_t* chk_desktop_shortcut;
+    const wchar_t* chk_launch_after;
+    const wchar_t* status_ready;
+    const wchar_t* btn_cancel;
+    const wchar_t* btn_install;
+    const wchar_t* btn_ok;
+    const wchar_t* btn_close_and_install;
+    const wchar_t* btn_exit_setup;
+    const wchar_t* prompt_title;
+    const wchar_t* prompt_invalid_dir;
+    const wchar_t* prompt_same_ver;
+    const wchar_t* prompt_newer_ver;
+    const wchar_t* prompt_running;
+    const wchar_t* folder_picker_title;
+    const wchar_t* status_extracting_prefix;
+    const wchar_t* status_registering;
+    const wchar_t* status_context_menu;
+    const wchar_t* status_install_done;
+    const wchar_t* status_install_failed_short;
+    const wchar_t* msg_install_failed;
+    const wchar_t* msg_install_failed_title;
+    const wchar_t* ctx_menu_label;
+    const wchar_t* sc_app_name;
+    const wchar_t* sc_app_desc;
+    const wchar_t* sc_uninst_name;
+    const wchar_t* sc_uninst_desc;
+};
+
+const SetupStrings& get_setup_strings(SetupLang lang) {
+    static const SetupStrings kZhCN = {
+        L"文件归集器 (FileGather) 安装程序",
+        L"安装 文件归集器 (FileGather)",
+        L" 安装包",
+        L"安装目录",
+        L"浏览...",
+        L"附加选项",
+        L"为所有用户添加文件夹右键菜单（打开为来源目录）",
+        L"创建开始菜单快捷方式",
+        L"创建桌面快捷方式",
+        L"安装完成后立即启动 文件归集器",
+        L"准备就绪。点击「立即安装」开始。",
+        L"取消",
+        L"立即安装",
+        L"确定",
+        L"关闭并安装",
+        L"退出安装程序",
+        L"提示",
+        L"请指定有效的安装目录。",
+        L"已安装此版本，即将退出安装程序。",
+        L"已安装更高版本，即将退出安装程序。",
+        L"文件归集器正在运行，是否关闭并安装？",
+        L"选择 文件归集器 安装目录",
+        L"正在释放程序文件到 ",
+        L"正在注册卸载信息与快捷方式...",
+        L"正在注册文件夹右键菜单 (HKLM)...",
+        L"安装完成！",
+        L"安装失败，请检查目录权限。",
+        L"安装失败，请确保您具有管理员权限且目录可写。",
+        L"安装失败",
+        L"使用文件归集器打开为来源目录(&G)",
+        L"文件归集器.lnk",
+        L"文件归集器 (FileGather) - 极简同类型文件归集工具",
+        L"卸载 文件归集器.lnk",
+        L"卸载 文件归集器 (FileGather)",
+    };
+    static const SetupStrings kZhTW = {
+        L"檔案歸集器 (FileGather) 安裝程式",
+        L"安裝 檔案歸集器 (FileGather)",
+        L" 安裝程式",
+        L"安裝目錄",
+        L"瀏覽...",
+        L"附加選項",
+        L"為所有使用者新增資料夾右鍵選單（開啟為來源目錄）",
+        L"建立開始功能表捷徑",
+        L"建立桌面捷徑",
+        L"安裝完成後立即啟動 檔案歸集器",
+        L"準備就緒。點選「立即安裝」開始。",
+        L"取消",
+        L"立即安裝",
+        L"確定",
+        L"關閉並安裝",
+        L"結束安裝程式",
+        L"提示",
+        L"請指定有效的安裝目錄。",
+        L"已安裝此版本，即將結束安裝程式。",
+        L"已安裝較新版本，即將結束安裝程式。",
+        L"檔案歸集器正在執行，是否關閉並安裝？",
+        L"選擇 檔案歸集器 安裝目錄",
+        L"正在釋放程式檔案至 ",
+        L"正在註冊解除安裝資訊與捷徑...",
+        L"正在註冊資料夾右鍵選單 (HKLM)...",
+        L"安裝完成！",
+        L"安裝失敗，請檢查目錄權限。",
+        L"安裝失敗，請確認您具有系統管理員權限且目錄可寫入。",
+        L"安裝失敗",
+        L"使用檔案歸集器開啟為來源目錄(&G)",
+        L"檔案歸集器.lnk",
+        L"檔案歸集器 (FileGather) - 極簡同類型檔案歸集工具",
+        L"解除安裝 檔案歸集器.lnk",
+        L"解除安裝 檔案歸集器 (FileGather)",
+    };
+    static const SetupStrings kEn = {
+        L"FileGather Setup",
+        L"Install FileGather",
+        L" Installer",
+        L"Install Location",
+        L"Browse...",
+        L"Additional Options",
+        L"Add folder right-click menu for all users (Open as Source Folder)",
+        L"Create Start Menu shortcut",
+        L"Create Desktop shortcut",
+        L"Launch FileGather immediately after installation",
+        L"Ready. Click Install Now to begin.",
+        L"Cancel",
+        L"Install Now",
+        L"OK",
+        L"Close and Install",
+        L"Exit Setup",
+        L"Notice",
+        L"Please specify a valid install location.",
+        L"This version is already installed. Setup will now exit.",
+        L"A newer version is already installed. Setup will now exit.",
+        L"FileGather is currently running. Close it and continue installing?",
+        L"Select FileGather Install Location",
+        L"Extracting files to ",
+        L"Registering uninstaller and shortcuts...",
+        L"Registering folder context menu (HKLM)...",
+        L"Installation complete!",
+        L"Installation failed. Please check folder permissions.",
+        L"Installation failed. Please make sure you have administrator privileges and the folder is writable.",
+        L"Installation Failed",
+        L"Open with FileGather as Source Folder",
+        L"FileGather.lnk",
+        L"FileGather - Minimalist Same-Type File Gatherer",
+        L"Uninstall FileGather.lnk",
+        L"Uninstall FileGather",
+    };
+    static const SetupStrings kRu = {
+        L"Установка FileGather",
+        L"Установка FileGather",
+        L" — установщик",
+        L"Папка установки",
+        L"Обзор...",
+        L"Дополнительные параметры",
+        L"Добавить контекстное меню папок (открывать как исходную)",
+        L"Создать ярлык в меню «Пуск»",
+        L"Создать ярлык на рабочем столе",
+        L"Запустить FileGather после установки",
+        L"Готово. Нажмите «Установить» для начала.",
+        L"Отмена",
+        L"Установить",
+        L"OK",
+        L"Закрыть и установить",
+        L"Выйти",
+        L"Уведомление",
+        L"Укажите корректную папку установки.",
+        L"Эта версия уже установлена. Установщик будет закрыт.",
+        L"Уже установлена более новая версия. Установщик будет закрыт.",
+        L"FileGather сейчас запущен. Закрыть его и продолжить установку?",
+        L"Выбор папки установки FileGather",
+        L"Распаковка файлов в ",
+        L"Регистрация деинсталлятора и ярлыков...",
+        L"Регистрация контекстного меню папок (HKLM)...",
+        L"Установка завершена!",
+        L"Ошибка установки. Проверьте права доступа к папке.",
+        L"Установка не выполнена. Убедитесь, что есть права администратора и папка доступна для записи.",
+        L"Ошибка установки",
+        L"Открыть в FileGather как исходную папку",
+        L"FileGather.lnk",
+        L"FileGather — минималистичный сборщик файлов",
+        L"Удалить FileGather.lnk",
+        L"Удаление FileGather",
+    };
+    switch (lang) {
+        case SetupLang::ZhTW: return kZhTW;
+        case SetupLang::En:   return kEn;
+        case SetupLang::Ru:   return kRu;
+        case SetupLang::ZhCN:
+        default:              return kZhCN;
+    }
+}
+
+std::wstring setup_font_family(SetupLang lang) {
+    switch (lang) {
+        case SetupLang::ZhTW: return L"Microsoft JhengHei UI";
+        case SetupLang::En:
+        case SetupLang::Ru:   return L"Segoe UI";
+        case SetupLang::ZhCN:
+        default:              return L"Microsoft YaHei UI";
+    }
+}
+
+HFONT create_setup_font(SetupLang lang, int px, UINT dpi, int weight) {
+    auto mk = [&](const wchar_t* face) -> HFONT {
+        return CreateFontW(-MulDiv(px, static_cast<int>(dpi ? dpi : 96u), 96), 0, 0, 0,
+                           weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                           CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+    };
+    std::wstring fam = setup_font_family(lang);
+    HFONT f = mk(fam.c_str());
+    if (!f && lang == SetupLang::ZhTW) f = mk(L"Microsoft YaHei UI");
+    if (!f) f = mk(L"Segoe UI");
+    return f;
+}
+
 std::wstring get_version_wide() {
     return local_utf8_to_wide(kVersionString);
 }
@@ -244,7 +461,7 @@ bool create_shortcut(const std::wstring& lnk_path, const std::wstring& target_ex
     return ok;
 }
 
-void register_uninstall_entry(const std::wstring& install_dir) {
+void register_uninstall_entry(const std::wstring& install_dir, SetupLang lang) {
     HKEY h = nullptr;
     if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kUninstallKey, 0, nullptr, REG_OPTION_NON_VOLATILE,
                         KEY_WRITE, nullptr, &h, nullptr) != ERROR_SUCCESS) {
@@ -259,10 +476,23 @@ void register_uninstall_entry(const std::wstring& install_dir) {
         RegSetValueExW(h, name, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&val), sizeof(val));
     };
 
+    std::wstring disp;
 #ifdef _WIN64
-    const wchar_t* disp = L"文件归集器 FileGather (64-bit)";
+    switch (lang) {
+        case SetupLang::ZhTW: disp = L"檔案歸集器 FileGather (64-bit)"; break;
+        case SetupLang::En:   disp = L"FileGather (64-bit)"; break;
+        case SetupLang::Ru:   disp = L"FileGather (64-разрядная)"; break;
+        case SetupLang::ZhCN:
+        default:              disp = L"文件归集器 FileGather (64-bit)"; break;
+    }
 #else
-    const wchar_t* disp = L"文件归集器 FileGather (32-bit)";
+    switch (lang) {
+        case SetupLang::ZhTW: disp = L"檔案歸集器 FileGather (32-bit)"; break;
+        case SetupLang::En:   disp = L"FileGather (32-bit)"; break;
+        case SetupLang::Ru:   disp = L"FileGather (32-разрядная)"; break;
+        case SetupLang::ZhCN:
+        default:              disp = L"文件归集器 FileGather (32-bit)"; break;
+    }
 #endif
     std::wstring exe = (fs::path(install_dir) / L"FileGather.exe").wstring();
     std::wstring uninst = (fs::path(install_dir) / L"Uninstall.exe").wstring();
@@ -281,13 +511,13 @@ void register_uninstall_entry(const std::wstring& install_dir) {
     RegCloseKey(h);
 }
 
-void register_dir_context_menu(const std::wstring& exe_path) {
+void register_dir_context_menu(const std::wstring& exe_path, SetupLang lang) {
     HKEY hKey = nullptr;
     if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, kDirShellKey, 0, nullptr, REG_OPTION_NON_VOLATILE,
                         KEY_WRITE, nullptr, &hKey, nullptr) != ERROR_SUCCESS) {
         return;
     }
-    const wchar_t* label = L"使用文件归集器打开为来源目录(&G)";
+    const wchar_t* label = get_setup_strings(lang).ctx_menu_label;
     RegSetValueExW(hKey, nullptr, 0, REG_SZ, reinterpret_cast<const BYTE*>(label),
                    static_cast<DWORD>((wcslen(label) + 1) * sizeof(wchar_t)));
     RegSetValueExW(hKey, L"Icon", 0, REG_SZ, reinterpret_cast<const BYTE*>(exe_path.c_str()),
@@ -432,8 +662,10 @@ void close_running_filegather_processes() {
 
 bool perform_install(const std::wstring& install_dir, bool add_context_menu,
                      bool add_start_menu, bool add_desktop, bool launch_after,
+                     SetupLang lang,
                      const std::function<void(const std::wstring&, int)>& on_status) {
-    if (on_status) on_status(L"正在释放程序文件到 " + install_dir + L" ...", 25);
+    const auto& S10n = get_setup_strings(lang);
+    if (on_status) on_status(std::wstring(S10n.status_extracting_prefix) + install_dir + L" ...", 25);
     if (!extract_embedded_package(fs::path(install_dir))) {
         return false;
     }
@@ -441,34 +673,34 @@ bool perform_install(const std::wstring& install_dir, bool add_context_menu,
     std::wstring exe = (fs::path(install_dir) / L"FileGather.exe").wstring();
     std::wstring uninst = (fs::path(install_dir) / L"Uninstall.exe").wstring();
 
-    if (on_status) on_status(L"正在注册卸载信息与快捷方式...", 55);
-    register_uninstall_entry(install_dir);
+    if (on_status) on_status(S10n.status_registering, 55);
+    register_uninstall_entry(install_dir, lang);
 
     if (add_start_menu) {
         std::wstring prog_menu = get_known_folder(FOLDERID_CommonPrograms);
         if (!prog_menu.empty()) {
             std::wstring sm_dir = prog_menu + L"\\FileGather";
-            create_shortcut(sm_dir + L"\\文件归集器.lnk", exe, L"",
-                            L"文件归集器 (FileGather) - 极简同类型文件归集工具", install_dir, exe);
-            create_shortcut(sm_dir + L"\\卸载 文件归集器.lnk", uninst, L"",
-                            L"卸载 文件归集器 (FileGather)", install_dir, exe);
+            create_shortcut(sm_dir + L"\\" + S10n.sc_app_name, exe, L"",
+                            S10n.sc_app_desc, install_dir, exe);
+            create_shortcut(sm_dir + L"\\" + S10n.sc_uninst_name, uninst, L"",
+                            S10n.sc_uninst_desc, install_dir, exe);
         }
     }
 
     if (add_desktop) {
         std::wstring pub_desktop = get_known_folder(FOLDERID_PublicDesktop);
         if (!pub_desktop.empty()) {
-            create_shortcut(pub_desktop + L"\\文件归集器.lnk", exe, L"",
-                            L"文件归集器 (FileGather) - 极简同类型文件归集工具", install_dir, exe);
+            create_shortcut(pub_desktop + L"\\" + S10n.sc_app_name, exe, L"",
+                            S10n.sc_app_desc, install_dir, exe);
         }
     }
 
     if (add_context_menu) {
-        if (on_status) on_status(L"正在注册文件夹右键菜单 (HKLM)...", 85);
-        register_dir_context_menu(exe);
+        if (on_status) on_status(S10n.status_context_menu, 85);
+        register_dir_context_menu(exe, lang);
     }
 
-    if (on_status) on_status(L"安装完成！", 100);
+    if (on_status) on_status(S10n.status_install_done, 100);
 
     if (launch_after) {
         ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, install_dir.c_str(), SW_SHOWNORMAL);
@@ -534,17 +766,19 @@ void draw_flat_btn(const DRAWITEMSTRUCT& dis, bool primary, bool hovered, HFONT 
 
 struct PromptDlgState {
     HWND owner = nullptr;
+    SetupLang lang = SetupLang::ZhCN;
     std::wstring title;
     std::wstring message;
-    std::wstring btn_cancel_text; // empty => single "确定" button
+    std::wstring btn_cancel_text; // empty => single OK button
     HFONT font_ui = nullptr;
     HBRUSH br_bg = nullptr;
     HICON icon_app = nullptr;
     UINT dpi = 96;
+    int client_w = 400;
     HWND h_btn_left = nullptr;
     HWND h_btn_right = nullptr;
     int hover_id = 0;
-    int result = 0; // 0: exit / cancel, 1: confirm ("确定" or "关闭并安装")
+    int result = 0; // 0: exit / cancel, 1: confirm
     bool done = false;
 
     int S(int px) const { return MulDiv(px, static_cast<int>(dpi ? dpi : 96u), 96); }
@@ -563,14 +797,13 @@ struct PromptDlgState {
             case WM_CREATE: {
                 self->dpi = GetDpiForWindow(hwnd);
                 if (!self->dpi) self->dpi = 96;
-                self->font_ui = CreateFontW(-self->S(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                             CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+                self->font_ui = create_setup_font(self->lang, 13, self->dpi, FW_NORMAL);
                 self->br_bg = CreateSolidBrush(Palette::Bg);
                 self->icon_app = LoadIconW(
                     self->owner ? reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(self->owner, GWLP_HINSTANCE)) : nullptr,
                     MAKEINTRESOURCEW(101));
 
+                const auto& S10n = get_setup_strings(self->lang);
                 auto mk_btn = [&](const wchar_t* text, int x, int y, int w, int h, int id) -> HWND {
                     HWND b = CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
                                               self->S(x), self->S(y), self->S(w), self->S(h),
@@ -581,11 +814,14 @@ struct PromptDlgState {
                     return b;
                 };
 
+                int cw = self->client_w;
+                int ok_w = (self->lang == SetupLang::Ru) ? 104 : 84;
+                int dual_w = (self->lang == SetupLang::Ru) ? 146 : 132;
                 if (self->btn_cancel_text.empty()) {
-                    self->h_btn_right = mk_btn(L"确定", 298, 102, 78, 28, IDOK);
+                    self->h_btn_right = mk_btn(S10n.btn_ok, cw - 20 - ok_w, 102, ok_w, 28, IDOK);
                 } else {
-                    self->h_btn_left  = mk_btn(self->btn_cancel_text.c_str(), 126, 102, 130, 28, IDCANCEL);
-                    self->h_btn_right = mk_btn(L"关闭并安装", 268, 102, 108, 28, IDOK);
+                    self->h_btn_left  = mk_btn(self->btn_cancel_text.c_str(), cw - 20 - dual_w * 2 - 10, 102, dual_w, 28, IDCANCEL);
+                    self->h_btn_right = mk_btn(S10n.btn_close_and_install,    cw - 20 - dual_w,            102, dual_w, 28, IDOK);
                 }
                 SetFocus(self->h_btn_right);
                 return 0;
@@ -601,7 +837,7 @@ struct PromptDlgState {
                 SetBkMode(hdc, TRANSPARENT);
                 SetTextColor(hdc, Palette::Text);
                 HGDIOBJ old = SelectObject(hdc, self->font_ui);
-                RECT tr{self->S(24), self->S(22), rc.right - self->S(24), self->S(88)};
+                RECT tr{self->S(24), self->S(22), rc.right - self->S(24), self->S(92)};
                 DrawTextW(hdc, self->message.c_str(), -1, &tr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
                 if (old) SelectObject(hdc, old);
                 EndPaint(hwnd, &ps);
@@ -671,7 +907,7 @@ struct PromptDlgState {
     }
 };
 
-int show_prompt_dialog(HWND owner, UINT dpi, const std::wstring& title,
+int show_prompt_dialog(HWND owner, UINT dpi, SetupLang lang, const std::wstring& title,
                        const std::wstring& message, const std::wstring& btn_cancel_text) {
     HINSTANCE hinst = owner ? reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner, GWLP_HINSTANCE)) : GetModuleHandleW(nullptr);
     static bool registered = false;
@@ -690,12 +926,14 @@ int show_prompt_dialog(HWND owner, UINT dpi, const std::wstring& title,
 
     PromptDlgState st;
     st.owner = owner;
+    st.lang = lang;
     st.title = title;
     st.message = message;
     st.btn_cancel_text = btn_cancel_text;
     st.dpi = dpi ? dpi : 96;
+    st.client_w = (lang == SetupLang::Ru) ? 470 : ((lang == SetupLang::En) ? 424 : 400);
 
-    RECT rc{0, 0, st.S(400), st.S(154)};
+    RECT rc{0, 0, st.S(st.client_w), st.S(154)};
     AdjustWindowRectEx(&rc, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);
     int w = rc.right - rc.left;
     int h = rc.bottom - rc.top;
@@ -732,6 +970,8 @@ int show_prompt_dialog(HWND owner, UINT dpi, const std::wstring& title,
 struct SetupUi {
     HINSTANCE hinst = nullptr;
     HWND hwnd = nullptr;
+    SetupLang lang = SetupLang::ZhCN;
+    int client_w = 520;
     HFONT font_ui = nullptr;
     HFONT font_title = nullptr;
     HBRUSH br_bg = nullptr;
@@ -767,14 +1007,19 @@ struct SetupUi {
             case WM_CREATE: {
                 self->dpi = GetDpiForWindow(hwnd);
                 if (!self->dpi) self->dpi = 96;
-                self->font_ui = CreateFontW(-self->S(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                             CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-                self->font_title = CreateFontW(-self->S(18), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-                                               DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                               CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+                self->font_ui    = create_setup_font(self->lang, 13, self->dpi, FW_NORMAL);
+                self->font_title = create_setup_font(self->lang, 18, self->dpi, FW_BOLD);
                 self->br_bg = CreateSolidBrush(Palette::Bg);
                 self->icon_app = LoadIconW(self->hinst, MAKEINTRESOURCEW(101));
+
+                const auto& S10n = get_setup_strings(self->lang);
+                const int cw = self->client_w;
+                const int pad_x = 26;
+                const int inner_w = cw - pad_x * 2;
+                const int br_w  = (self->lang == SetupLang::Ru) ? 96 : ((self->lang == SetupLang::En) ? 88 : 82);
+                const int ed_w  = inner_w - br_w - 8;
+                const int can_w = (self->lang == SetupLang::Ru) ? 104 : ((self->lang == SetupLang::En) ? 88 : 78);
+                const int ins_w = (self->lang == SetupLang::Ru) ? 126 : ((self->lang == SetupLang::En) ? 108 : 92);
 
                 auto mk = [&](DWORD ex, const wchar_t* cls, const wchar_t* txt, DWORD st,
                               int x, int y, int w, int h, int id) -> HWND {
@@ -787,31 +1032,31 @@ struct SetupUi {
                     return c;
                 };
 
-                mk(0, L"STATIC", L"安装目录", SS_LEFT,
-                   26, 76, 440, 24, -1);
+                mk(0, L"STATIC", S10n.lbl_install_dir, SS_LEFT,
+                   pad_x, 76, inner_w, 24, -1);
                 self->h_path = mk(WS_EX_CLIENTEDGE, L"EDIT", default_install_dir().c_str(),
-                                  ES_AUTOHSCROLL | WS_TABSTOP, 26, 102, 378, 26, 101);
-                mk(0, L"BUTTON", L"浏览...", BS_OWNERDRAW | WS_TABSTOP, 412, 102, 82, 26, 102);
+                                  ES_AUTOHSCROLL | WS_TABSTOP, pad_x, 102, ed_w, 26, 101);
+                mk(0, L"BUTTON", S10n.btn_browse, BS_OWNERDRAW | WS_TABSTOP, pad_x + ed_w + 8, 102, br_w, 26, 102);
 
-                mk(0, L"STATIC", L"附加选项", SS_LEFT, 26, 146, 200, 22, -2);
-                self->h_chk_shell  = mk(0, L"BUTTON", L"为所有用户添加文件夹右键菜单（打开为来源目录）",
-                                        BS_AUTOCHECKBOX | WS_TABSTOP, 26, 172, 460, 24, 103);
-                self->h_chk_start  = mk(0, L"BUTTON", L"创建开始菜单快捷方式",
-                                        BS_AUTOCHECKBOX | WS_TABSTOP, 26, 200, 460, 24, 104);
-                self->h_chk_desk   = mk(0, L"BUTTON", L"创建桌面快捷方式",
-                                        BS_AUTOCHECKBOX | WS_TABSTOP, 26, 228, 460, 24, 105);
-                self->h_chk_launch = mk(0, L"BUTTON", L"安装完成后立即启动 文件归集器",
-                                        BS_AUTOCHECKBOX | WS_TABSTOP, 26, 256, 460, 24, 106);
+                mk(0, L"STATIC", S10n.lbl_options, SS_LEFT, pad_x, 146, 240, 22, -2);
+                self->h_chk_shell  = mk(0, L"BUTTON", S10n.chk_shell_menu,
+                                        BS_AUTOCHECKBOX | WS_TABSTOP, pad_x, 172, inner_w + 12, 24, 103);
+                self->h_chk_start  = mk(0, L"BUTTON", S10n.chk_start_menu,
+                                        BS_AUTOCHECKBOX | WS_TABSTOP, pad_x, 200, inner_w + 12, 24, 104);
+                self->h_chk_desk   = mk(0, L"BUTTON", S10n.chk_desktop_shortcut,
+                                        BS_AUTOCHECKBOX | WS_TABSTOP, pad_x, 228, inner_w + 12, 24, 105);
+                self->h_chk_launch = mk(0, L"BUTTON", S10n.chk_launch_after,
+                                        BS_AUTOCHECKBOX | WS_TABSTOP, pad_x, 256, inner_w + 12, 24, 106);
 
                 for (HWND chk : {self->h_chk_shell, self->h_chk_start, self->h_chk_desk, self->h_chk_launch}) {
                     SendMessageW(chk, BM_SETCHECK, BST_CHECKED, 0);
                 }
 
-                self->h_status = mk(0, L"STATIC", L"准备就绪。点击「立即安装」开始。", SS_LEFT,
-                                    26, 294, 468, 24, -3);
+                self->h_status = mk(0, L"STATIC", S10n.status_ready, SS_LEFT,
+                                    pad_x, 294, inner_w, 24, -3);
 
-                self->h_btn_cancel  = mk(0, L"BUTTON", L"取消", BS_OWNERDRAW | WS_TABSTOP, 314, 332, 78, 32, 108);
-                self->h_btn_install = mk(0, L"BUTTON", L"立即安装", BS_OWNERDRAW | WS_TABSTOP, 402, 332, 92, 32, 107);
+                self->h_btn_cancel  = mk(0, L"BUTTON", S10n.btn_cancel,  BS_OWNERDRAW | WS_TABSTOP, cw - pad_x - ins_w - 10 - can_w, 332, can_w, 32, 108);
+                self->h_btn_install = mk(0, L"BUTTON", S10n.btn_install, BS_OWNERDRAW | WS_TABSTOP, cw - pad_x - ins_w,            332, ins_w, 32, 107);
                 return 0;
             }
 
@@ -824,6 +1069,9 @@ struct SetupUi {
                 RECT rc{};
                 GetClientRect(hwnd, &rc);
                 fill_c(hdc, rc, Palette::Bg);
+
+                const auto& S10n = get_setup_strings(self->lang);
+                const int cw = self->client_w;
 
                 // Header bar
                 RECT hdr{0, 0, rc.right, self->S(62)};
@@ -838,21 +1086,27 @@ struct SetupUi {
                 SetBkMode(hdc, TRANSPARENT);
                 HGDIOBJ old = SelectObject(hdc, self->font_title);
                 SetTextColor(hdc, Palette::Dark);
-                RECT tr1{self->S(64), self->S(10), self->S(490), self->S(38)};
-                DrawTextW(hdc, L"安装 文件归集器 (FileGather)", -1, &tr1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                RECT tr1{self->S(64), self->S(10), rc.right - self->S(20), self->S(38)};
+                DrawTextW(hdc, S10n.header_title, -1, &tr1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
                 SelectObject(hdc, self->font_ui);
                 SetTextColor(hdc, Palette::Muted);
 #ifdef _WIN64
-                std::wstring sub = L"FileGather " + get_version_wide() + L" · 64-bit 安装包";
+                std::wstring sub = L"FileGather " + get_version_wide()
+                    + ((self->lang == SetupLang::Ru) ? L" · 64-разрядный установщик"
+                       : ((self->lang == SetupLang::En) ? L" · 64-bit Installer"
+                          : (L" · 64-bit" + std::wstring(S10n.subtitle_suffix))));
 #else
-                std::wstring sub = L"FileGather " + get_version_wide() + L" · 32-bit 安装包";
+                std::wstring sub = L"FileGather " + get_version_wide()
+                    + ((self->lang == SetupLang::Ru) ? L" · 32-разрядный установщик"
+                       : ((self->lang == SetupLang::En) ? L" · 32-bit Installer"
+                          : (L" · 32-bit" + std::wstring(S10n.subtitle_suffix))));
 #endif
-                RECT tr2{self->S(64), self->S(36), self->S(490), self->S(56)};
+                RECT tr2{self->S(64), self->S(36), rc.right - self->S(20), self->S(56)};
                 DrawTextW(hdc, sub.c_str(), -1, &tr2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
                 // Flat progress bar
-                RECT pb{self->S(26), self->S(322), self->S(494), self->S(329)};
+                RECT pb{self->S(26), self->S(322), self->S(cw - 26), self->S(329)};
                 fill_c(hdc, pb, Palette::Surface);
                 if (self->progress > 0) {
                     RECT pf = pb;
@@ -909,6 +1163,7 @@ struct SetupUi {
             }
             case WM_COMMAND: {
                 int id = LOWORD(wp);
+                const auto& S10n = get_setup_strings(self->lang);
                 if (id == 102) {
                     IFileOpenDialog* dlg = nullptr;
                     if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
@@ -916,7 +1171,7 @@ struct SetupUi {
                         DWORD opts = 0;
                         dlg->GetOptions(&opts);
                         dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-                        dlg->SetTitle(L"选择 文件归集器 安装目录");
+                        dlg->SetTitle(S10n.folder_picker_title);
                         if (SUCCEEDED(dlg->Show(hwnd))) {
                             IShellItem* item = nullptr;
                             if (SUCCEEDED(dlg->GetResult(&item)) && item) {
@@ -951,7 +1206,7 @@ struct SetupUi {
                     }
                     std::wstring dir = fg::setup_path::resolve_manual_install_dir(raw_dir);
                     if (dir.empty()) {
-                        show_prompt_dialog(hwnd, self->dpi, L"提示", L"请指定有效的安装目录。", L"");
+                        show_prompt_dialog(hwnd, self->dpi, self->lang, S10n.prompt_title, S10n.prompt_invalid_dir, L"");
                         return 0;
                     }
 
@@ -961,14 +1216,14 @@ struct SetupUi {
                     if (inst_ver.valid()) {
                         const int cmp = compare_semver(cur_ver, inst_ver);
                         if (cmp == 0) {
-                            show_prompt_dialog(hwnd, self->dpi, L"提示",
-                                               L"已安装此版本，即将退出安装程序。", L"");
+                            show_prompt_dialog(hwnd, self->dpi, self->lang, S10n.prompt_title,
+                                               S10n.prompt_same_ver, L"");
                             PostMessageW(hwnd, WM_CLOSE, 0, 0);
                             return 0;
                         }
                         if (cmp < 0) {
-                            show_prompt_dialog(hwnd, self->dpi, L"提示",
-                                               L"已安装更高版本，即将退出安装程序。", L"");
+                            show_prompt_dialog(hwnd, self->dpi, self->lang, S10n.prompt_title,
+                                               S10n.prompt_newer_ver, L"");
                             PostMessageW(hwnd, WM_CLOSE, 0, 0);
                             return 0;
                         }
@@ -977,9 +1232,9 @@ struct SetupUi {
                     // 2. 检测是否正在运行 FileGather.exe
                     if (!find_running_filegather_pids().empty()) {
                         int choice = show_prompt_dialog(
-                            hwnd, self->dpi, L"提示",
-                            L"文件归集器正在运行，是否关闭并安装？",
-                            L"退出安装程序");
+                            hwnd, self->dpi, self->lang, S10n.prompt_title,
+                            S10n.prompt_running,
+                            S10n.btn_exit_setup);
                         if (choice == 0) {
                             PostMessageW(hwnd, WM_CLOSE, 0, 0);
                             return 0;
@@ -1000,7 +1255,7 @@ struct SetupUi {
                     bool ln = SendMessageW(self->h_chk_launch, BM_GETCHECK, 0, 0) == BST_CHECKED;
 
                     std::wstring prev_install_dir = get_registered_install_dir();
-                    bool ok = perform_install(dir, sh, sm, dk, ln, [&](const std::wstring& msg, int pct) {
+                    bool ok = perform_install(dir, sh, sm, dk, ln, self->lang, [&](const std::wstring& msg, int pct) {
                         SetWindowTextW(self->h_status, msg.c_str());
                         self->progress = pct;
                         InvalidateRect(hwnd, nullptr, FALSE);
@@ -1010,15 +1265,15 @@ struct SetupUi {
                     if (ok) {
                         cleanup_legacy_default_install_dir_if_needed(prev_install_dir, dir);
                         self->done = true;
-                        SetWindowTextW(self->h_status, L"安装完成！");
+                        SetWindowTextW(self->h_status, S10n.status_install_done);
                         self->progress = 100;
                         InvalidateRect(hwnd, nullptr, FALSE);
                         UpdateWindow(hwnd);
                         PostMessageW(hwnd, WM_CLOSE, 0, 0);
                     } else {
-                        SetWindowTextW(self->h_status, L"安装失败，请检查目录权限。");
-                        MessageBoxW(hwnd, L"安装失败，请确保您具有管理员权限且目录可写。",
-                                    L"安装失败", MB_OK | MB_ICONERROR);
+                        SetWindowTextW(self->h_status, S10n.status_install_failed_short);
+                        MessageBoxW(hwnd, S10n.msg_install_failed,
+                                    S10n.msg_install_failed_title, MB_OK | MB_ICONERROR);
                         EnableWindow(self->h_path, TRUE);
                         EnableWindow(GetDlgItem(hwnd, 102), TRUE);
                         for (HWND chk : {self->h_chk_shell, self->h_chk_start, self->h_chk_desk, self->h_chk_launch}) {
@@ -1065,6 +1320,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     bool silent = false;
     std::wstring custom_dir;
+    SetupLang lang = fg::setup_path::detect_system_setup_lang();
 
     if (argv) {
         for (int i = 1; i < argc; ++i) {
@@ -1074,6 +1330,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                 silent = true;
             } else if ((a.rfind(L"/D=", 0) == 0 || a.rfind(L"-D=", 0) == 0) && a.size() > 3) {
                 custom_dir = a.substr(3);
+            } else if (a.rfind(L"/LANG=", 0) == 0 && a.size() > 6) {
+                fg::setup_path::parse_setup_lang_override(a.substr(6), lang);
+            } else if (a.rfind(L"--lang=", 0) == 0 && a.size() > 7) {
+                fg::setup_path::parse_setup_lang_override(a.substr(7), lang);
+            } else if (a.rfind(L"--lang", 0) == 0 && i + 1 < argc) {
+                fg::setup_path::parse_setup_lang_override(argv[++i], lang);
             }
         }
         LocalFree(argv);
@@ -1093,7 +1355,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             : fg::setup_path::resolve_manual_install_dir(custom_dir);
         if (dir.empty()) return 1;
         std::wstring prev_install_dir = get_registered_install_dir();
-        bool ok = perform_install(dir, true, true, true, false, nullptr);
+        bool ok = perform_install(dir, true, true, true, false, lang, nullptr);
         if (ok) {
             cleanup_legacy_default_install_dir_if_needed(prev_install_dir, dir);
         }
@@ -1111,6 +1373,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
     SetupUi ui;
     ui.hinst = hInstance;
+    ui.lang = lang;
+    if (lang == SetupLang::ZhTW) ui.client_w = 552;
+    else if (lang == SetupLang::En) ui.client_w = 572;
+    else if (lang == SetupLang::Ru) ui.client_w = 636;
+    else ui.client_w = 520;
+
     UINT dpi = 96;
     if (HDC hdc = GetDC(nullptr)) {
         dpi = static_cast<UINT>(GetDeviceCaps(hdc, LOGPIXELSX));
@@ -1118,7 +1386,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     }
     if (!dpi) dpi = 96;
     auto sd = [&](int px) { return MulDiv(px, static_cast<int>(dpi), 96); };
-    RECT win_rc{0, 0, sd(520), sd(384)};
+    RECT win_rc{0, 0, sd(ui.client_w), sd(384)};
     const DWORD win_style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRectEx(&win_rc, win_style, FALSE, 0);
     int w = win_rc.right - win_rc.left;
@@ -1128,7 +1396,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     int x = wa.left + ((wa.right - wa.left) - w) / 2;
     int y = wa.top + ((wa.bottom - wa.top) - h) / 2;
 
-    CreateWindowExW(0, wc.lpszClassName, L"文件归集器 (FileGather) 安装程序",
+    CreateWindowExW(0, wc.lpszClassName, get_setup_strings(lang).win_title,
                     win_style, x, y, w, h, nullptr, nullptr, hInstance, &ui);
     ShowWindow(ui.hwnd, SW_SHOWNORMAL);
     UpdateWindow(ui.hwnd);

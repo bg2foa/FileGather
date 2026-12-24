@@ -266,7 +266,7 @@ private:
     UINT dpi_ = 96;
     LaunchArgs launch_args_;
     LangMode lang_mode_ = LangMode::ZhCN;
-    ActiveLang active_lang_ = ActiveLang::Zh;
+    ActiveLang active_lang_ = ActiveLang::ZhCN;
 
     HFONT font_ui_ = nullptr;
     HFONT font_bold_ = nullptr;
@@ -699,9 +699,17 @@ private:
         int sb = GetSystemMetrics(SM_CXVSCROLL);
         bool has_vsb = (GetWindowLongPtrW(lv, GWL_STYLE) & WS_VSCROLL) != 0;
         int usable = std::max(S(120), client_w - (has_vsb ? sb : 0) - S(2));
-        int w_type = std::max(S(74), usable * 16 / 100);
+        int w_type_min = 74;
+        int w_type_pct = 16;
+        int w_mod_min = 124;
+        if (active_lang_ == ActiveLang::ZhTW) {
+            w_type_min = 100; w_type_pct = 19;
+        } else if (active_lang_ == ActiveLang::Ru) {
+            w_type_min = 116; w_type_pct = 21; w_mod_min = 136;
+        }
+        int w_type = std::max(S(w_type_min), usable * w_type_pct / 100);
         int w_size = std::max(S(68), usable * 14 / 100);
-        int w_mod  = std::max(S(124), usable * 30 / 100);
+        int w_mod  = std::max(S(w_mod_min), usable * 28 / 100);
         int w_name = std::max(S(96), usable - w_type - w_mod - w_size);
         int sum = w_name + w_size + w_mod + w_type;
         if (sum > usable) {
@@ -721,15 +729,30 @@ private:
         if (font_bold_) DeleteObject(font_bold_);
         if (font_title_) DeleteObject(font_title_);
         if (font_small_) DeleteObject(font_small_);
+        font_ui_ = nullptr;
+        font_bold_ = nullptr;
+        font_title_ = nullptr;
+        font_small_ = nullptr;
 
-        font_ui_    = CreateFontW(-S(13), 0, 0, 0, FW_NORMAL,   FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-        font_bold_  = CreateFontW(-S(13), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-        font_title_ = CreateFontW(-S(16), 0, 0, 0, FW_BOLD,     FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
-        font_small_ = CreateFontW(-S(12), 0, 0, 0, FW_NORMAL,   FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+        const wchar_t* fam = ui_font_family(active_lang_);
+        auto make_font = [&](int px, int weight, const wchar_t* face) -> HFONT {
+            HFONT f = CreateFontW(-S(px), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+            if (!f && active_lang_ == ActiveLang::ZhTW) {
+                f = CreateFontW(-S(px), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+            }
+            if (!f) {
+                f = CreateFontW(-S(px), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+            }
+            return f;
+        };
+
+        font_ui_    = make_font(13, FW_NORMAL,   fam);
+        font_bold_  = make_font(13, FW_SEMIBOLD, fam);
+        font_title_ = make_font(16, FW_BOLD,     fam);
+        font_small_ = make_font(12, FW_NORMAL,   fam);
         hover_tooltip_.set_font(font_ui_, dpi_);
     }
 
@@ -827,6 +850,24 @@ private:
 
     void apply_language() {
         active_lang_ = resolve_lang(lang_mode_);
+        create_fonts();
+        for (HWND c : {h_btn_lang_, h_btn_about_, h_btn_options_, h_l_list_, h_r_list_, h_l_path_, h_r_path_}) {
+            if (c) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(font_ui_), TRUE);
+        }
+        for (HWND c : {h_l_phone_, h_r_phone_}) {
+            if (c) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(font_small_), TRUE);
+        }
+        for (HWND lv : {h_l_list_, h_r_list_}) {
+            if (lv) {
+                HWND hdr = reinterpret_cast<HWND>(SendMessageW(lv, LVM_GETHEADER, 0, 0));
+                if (hdr) {
+                    SendMessageW(hdr, WM_SETFONT, reinterpret_cast<WPARAM>(font_ui_), TRUE);
+                    InvalidateRect(hdr, nullptr, TRUE);
+                }
+            }
+        }
+        if (h_btn_start_) SendMessageW(h_btn_start_, WM_SETFONT, reinterpret_cast<WPARAM>(font_bold_), TRUE);
+
         const auto& S10n = L10n();
 
         SetWindowTextW(hwnd_, S10n.app_title_main);
@@ -904,7 +945,6 @@ private:
     // --------------------------------------------------------
     void layout_controls(int cw, int ch) {
         if (cw <= 0 || ch <= 0) return;
-        const bool is_en = (active_lang_ == ActiveLang::En);
         const int pad = S(14);
         const int top_h = S(48);
         const int bar1_y = top_h;
@@ -918,8 +958,20 @@ private:
         const int pane_ftr_h = S(24);
         const int list_h = std::max(S(100), ch - bottom_h - pane_ftr_h - list_y);
 
-        // 1. Top Bar right: [语言/Language] [关于/About] [文件归集选项/Options] [开始文件归集/Start Gather] — 选项与开始归集严格等大
-        const int opt_w   = S(is_en ? 132 : 108);
+        // 1. Top Bar right: [语言/Language/Язык] [关于/About/О программе] [选项/Options/Параметры] [开始/Start/Начать] — 选项与开始归集严格等大
+        int opt_base = 108;
+        int about_base = 56;
+        int lang_base = 56;
+        int ph_base = 84;
+        if (active_lang_ == ActiveLang::En) {
+            opt_base = 132; about_base = 64; lang_base = 74; ph_base = 106;
+        } else if (active_lang_ == ActiveLang::ZhTW) {
+            opt_base = 112; about_base = 56; lang_base = 56; ph_base = 98;
+        } else if (active_lang_ == ActiveLang::Ru) {
+            opt_base = 136; about_base = 108; lang_base = 68; ph_base = 92;
+        }
+
+        const int opt_w   = S(opt_base);
         const int opt_h   = S(32);
         const int start_w = opt_w;
         const int start_h = opt_h;
@@ -929,12 +981,12 @@ private:
         const int opt_x = start_x - S(8) - opt_w;
         MoveWindow(h_btn_options_, opt_x, (top_h - opt_h) / 2, opt_w, opt_h, TRUE);
 
-        const int about_w = S(is_en ? 64 : 56);
+        const int about_w = S(about_base);
         const int about_h = S(30);
         const int about_x = opt_x - S(8) - about_w;
         MoveWindow(h_btn_about_, about_x, (top_h - about_h) / 2, about_w, about_h, TRUE);
 
-        const int lang_w = S(is_en ? 74 : 56);
+        const int lang_w = S(lang_base);
         const int lang_x = about_x - S(4) - lang_w;
         MoveWindow(h_btn_lang_, lang_x, (top_h - about_h) / 2, lang_w, about_h, TRUE);
 
@@ -963,7 +1015,7 @@ private:
 
         // 路径输入框右侧 6 个等大正方形按钮（顺序：浏览、新建、打开、返回到、前进到、返回上一级）
         auto layout_pane = [&](HWND ph, HWND ed, HWND br, HWND nw, HWND op, HWND bk, HWND fw, HWND up, HWND lv, int px) {
-            const int ph_w = S(is_en ? 106 : 78);
+            const int ph_w = S(ph_base);
             const int ph_h = pane_hdr_h;
             MoveWindow(ph, px + pane_w - ph_w, pane_hdr_y, ph_w, ph_h, TRUE);
 
@@ -1274,9 +1326,11 @@ private:
         update_phone_buttons_visual();
 
         HWND target_hwnd = hwnd_;
-        UiLang core_lang = (active_lang_ == ActiveLang::En) ? UiLang::En : UiLang::Zh;
+        UiLang core_lang = active_to_core_lang(active_lang_);
+        const std::wstring removable_lbl = S10n.lbl_removable_drive_type;
+        const std::wstring phone_dev_lbl = S10n.lv_phone_device;
         std::wstring path_copy = norm_path;
-        std::thread([target_hwnd, is_left, seq, from_nav, path_copy, core_lang]() {
+        std::thread([target_hwnd, is_left, seq, from_nav, path_copy, core_lang, removable_lbl, phone_dev_lbl]() {
             CoInitializeEx(nullptr, COINIT_MULTITHREADED);
             auto* msg = new PaneLoadedMsg();
             msg->is_left = is_left;
@@ -1288,7 +1342,6 @@ private:
                 msg->ok = true;
                 // Include both connected MTP phones and removable drives at mtp:// root
                 auto all_devs = list_portable_devices(true);
-                const bool is_en = (core_lang == UiLang::En);
                 for (const auto& d : all_devs) {
                     DirEntryInfo info;
                     info.name = d.friendly_name;
@@ -1298,9 +1351,7 @@ private:
                     info.is_dir = true;
                     info.size_str = d.is_removable_drive ? L"<DISK>" : L"<PHONE>";
                     info.modified_str = L"";
-                    info.type_str = d.is_removable_drive
-                        ? (is_en ? L"Removable Drive" : L"可移动磁盘")
-                        : (is_en ? L"Phone Device" : L"手机设备");
+                    info.type_str = d.is_removable_drive ? removable_lbl : phone_dev_lbl;
                     msg->entries.push_back(std::move(info));
                 }
             } else {
@@ -1478,7 +1529,7 @@ private:
         }
 
         std::vector<DirEntryInfo> entries;
-        const UiLang core_lang = (active_lang_ == ActiveLang::En) ? UiLang::En : UiLang::Zh;
+        const UiLang core_lang = active_to_core_lang(active_lang_);
         Status st = list_directory_entries(norm, entries, false, core_lang);
         uint64_t matched_bytes = 0;
 
@@ -1549,7 +1600,7 @@ private:
         }
 
         std::vector<DirEntryInfo> entries;
-        const UiLang core_lang = (active_lang_ == ActiveLang::En) ? UiLang::En : UiLang::Zh;
+        const UiLang core_lang = active_to_core_lang(active_lang_);
         Status st = list_directory_entries(norm, entries, false, core_lang);
         for (const auto& e : entries) {
             PaneItem pi;
@@ -1741,13 +1792,12 @@ private:
             else any_removable = true;
         }
 
-        const bool is_en_menu = (active_lang_ == ActiveLang::En);
         if (any_phone) {
             AppendMenuW(hMenu, MF_STRING | MF_GRAYED, 0, S10n.menu_phone_connected_header);
             for (const auto& d : connected_devices_) {
                 if (d.is_removable_drive) continue;
                 std::wstring dev_path = join_portable_path(L"mtp://", sanitize_portable_segment(d.friendly_name));
-                std::wstring lbl = (is_en_menu ? L"[Phone] " : L"[手机] ") + d.friendly_name;
+                std::wstring lbl = std::wstring(S10n.menu_phone_prefix) + d.friendly_name;
                 add_item(lbl, MenuAction{dev_path, false, false, false});
             }
         } else {
@@ -1759,7 +1809,7 @@ private:
             AppendMenuW(hMenu, MF_STRING | MF_GRAYED, 0, S10n.menu_removable_drives_header);
             for (const auto& d : connected_devices_) {
                 if (!d.is_removable_drive) continue;
-                std::wstring lbl = (is_en_menu ? L"[Drive] " : L"[磁盘] ") + d.friendly_name;
+                std::wstring lbl = std::wstring(S10n.menu_drive_prefix) + d.friendly_name;
                 add_item(lbl, MenuAction{d.drive_root, false, false, false});
             }
         }
@@ -1771,7 +1821,7 @@ private:
         }
 
         AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
-        add_item(is_en_menu ? L"Browse Phone Folders..." : L"浏览手机目录...",
+        add_item(S10n.menu_browse_phone_folders,
                  MenuAction{L"", false, false, true});
         add_item(S10n.menu_refresh_devices, MenuAction{L"", true, false, false});
 
@@ -1947,7 +1997,7 @@ private:
         opt.match_all = opts_match_all_;
         opt.subfolder_mode = current_subfolder_mode();
         opt.organize_mode = (opts_cfg_.organize_idx == 1) ? OrganizeMode::ByExtension : OrganizeMode::Flat;
-        opt.ui_lang = (active_lang_ == ActiveLang::En) ? UiLang::En : UiLang::Zh;
+        opt.ui_lang = active_to_core_lang(active_lang_);
 
         if (worker_thread_.joinable()) worker_thread_.join();
         scanning_ = true;
@@ -2093,7 +2143,7 @@ private:
             default: opt.duplicate_policy = DuplicatePolicy::AutoRename; break;
         }
         opt.organize_mode = (opts_cfg_.organize_idx == 1) ? OrganizeMode::ByExtension : OrganizeMode::Flat;
-        opt.ui_lang = (active_lang_ == ActiveLang::En) ? UiLang::En : UiLang::Zh;
+        opt.ui_lang = active_to_core_lang(active_lang_);
         opt.cleanup_empty_subdirs = opts_cfg_.cleanup_empty;
         opt.skip_same_size = opts_cfg_.skip_same_size;
 
@@ -2209,18 +2259,21 @@ private:
         HMENU hMenu = CreatePopupMenu();
         if (!hMenu) return;
 
-        // 参考 SecureShardStorage 完善“语言”下拉菜单：跟随系统 + 分隔线 + 简体中文 + English
+        // 保持“跟随系统”在顶部，分隔线下方按“简中、繁中、其他语言按英文首字母排序”展示
         constexpr UINT kCmdSystem = 1;
-        constexpr UINT kCmdZhCN   = 2;
-        constexpr UINT kCmdEnUS   = 3;
+        const auto lang_opts = get_ordered_language_options();
+        std::vector<LangMode> cmd_modes;
+        cmd_modes.push_back(LangMode::System);
 
         AppendMenuW(hMenu, MF_STRING | (lang_mode_ == LangMode::System ? MF_CHECKED : 0),
                     kCmdSystem, S10n.lang_system);
         AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(hMenu, MF_STRING | (lang_mode_ == LangMode::ZhCN ? MF_CHECKED : 0),
-                    kCmdZhCN, S10n.lang_zh_cn);
-        AppendMenuW(hMenu, MF_STRING | (lang_mode_ == LangMode::EnUS ? MF_CHECKED : 0),
-                    kCmdEnUS, S10n.lang_en_us);
+        for (size_t i = 0; i < lang_opts.size(); ++i) {
+            UINT cmd = static_cast<UINT>(2 + i);
+            cmd_modes.push_back(lang_opts[i].mode);
+            AppendMenuW(hMenu, MF_STRING | (lang_mode_ == lang_opts[i].mode ? MF_CHECKED : 0),
+                        cmd, lang_opts[i].label);
+        }
 
         RECT br{};
         GetWindowRect(h_btn_lang_, &br);
@@ -2228,16 +2281,8 @@ private:
                                     br.left, br.bottom + S(2), hwnd_, nullptr);
         DestroyMenu(hMenu);
 
-        if (cmd == kCmdSystem) {
-            lang_mode_ = LangMode::System;
-            save_lang_mode(lang_mode_);
-            apply_language();
-        } else if (cmd == kCmdZhCN) {
-            lang_mode_ = LangMode::ZhCN;
-            save_lang_mode(lang_mode_);
-            apply_language();
-        } else if (cmd == kCmdEnUS) {
-            lang_mode_ = LangMode::EnUS;
+        if (cmd >= 1 && static_cast<size_t>(cmd) <= cmd_modes.size()) {
+            lang_mode_ = cmd_modes[cmd - 1];
             save_lang_mode(lang_mode_);
             apply_language();
         }
@@ -2289,9 +2334,7 @@ private:
         OPENFILENAMEW ofn{};
         ofn.lStructSize = sizeof(ofn);
         ofn.hwndOwner = hwnd_;
-        ofn.lpstrFilter = (active_lang_ == ActiveLang::En)
-                              ? L"Text Log Files (*.txt)\0*.txt\0All Files (*.*)\0*.*\0"
-                              : L"文本日志文件 (*.txt)\0*.txt\0所有文件 (*.*)\0*.*\0";
+        ofn.lpstrFilter = S10n.dlg_log_filter;
         ofn.lpstrFile = path_buf;
         ofn.nMaxFile = static_cast<DWORD>(std::size(path_buf));
         std::wstring init_dir_z = init_dir;
@@ -2330,9 +2373,9 @@ private:
 
         for (size_t i = 0; i < last_gather_result_.records.size(); ++i) {
             const auto& rec = last_gather_result_.records[i];
-            const bool was_skip = (rec.action_str == L"已跳过" || rec.action_str == L"Skipped");
-            const bool was_copy = (rec.action_str == L"已复制" || rec.action_str == L"Copied");
-            const bool was_fail = (rec.action_str == L"失败" || rec.action_str == L"Failed");
+            const bool was_skip = (rec.kind == FileOpKind::Skipped);
+            const bool was_copy = (rec.kind == FileOpKind::Copied);
+            const bool was_fail = (rec.kind == FileOpKind::Failed);
             std::wstring act_lbl = S10n.log_rec_moved;
             if (was_copy) act_lbl = S10n.log_rec_copied;
             else if (was_skip) act_lbl = S10n.log_rec_skipped;
@@ -2484,9 +2527,16 @@ private:
         GetTextExtentPoint32W(hdc, S10n.app_brand, static_cast<int>(wcslen(S10n.app_brand)), &bsz);
         SelectObject(hdc, font_small_);
         SetTextColor(hdc, Palette::Muted);
-        RECT t_sub{pad + S(42) + bsz.cx, 0, pad + S(300), top_h};
+        int sub_right = cw - pad;
+        if (h_btn_lang_) {
+            RECT lrc{};
+            GetWindowRect(h_btn_lang_, &lrc);
+            MapWindowPoints(nullptr, hwnd_, reinterpret_cast<POINT*>(&lrc), 2);
+            sub_right = std::min(sub_right, static_cast<int>(lrc.left) - S(6));
+        }
+        RECT t_sub{pad + S(42) + bsz.cx, 0, std::max(static_cast<LONG>(pad + S(42) + bsz.cx), static_cast<LONG>(sub_right)), top_h};
         std::wstring sub_txt = std::wstring(S10n.app_subtitle) + L"  " + utf8_to_wide(kVersionString);
-        DrawTextW(hdc, sub_txt.c_str(), -1, &t_sub, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(hdc, sub_txt.c_str(), -1, &t_sub, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
         // 2. Upper Toolbar Strip (Surface tint) + Active Gather Options Summary Badge
         RECT tb_rc{0, bar1_y, cw, bar1_y + bar1_h};
@@ -2526,11 +2576,14 @@ private:
             RECT dot{px + S(2), pane_hdr_y + S(8), px + S(2) + dot_sz, pane_hdr_y + S(8) + dot_sz};
             FillRectColor(hdc, dot, active ? Palette::Blue : Palette::Muted);
 
-            const bool is_en_paint = (active_lang_ == ActiveLang::En);
+            int ph_reserve = 88;
+            if (active_lang_ == ActiveLang::En) ph_reserve = 112;
+            else if (active_lang_ == ActiveLang::ZhTW) ph_reserve = 104;
+            else if (active_lang_ == ActiveLang::Ru) ph_reserve = 98;
             SelectObject(hdc, font_ui_);
             SetTextColor(hdc, active ? Palette::Dark : Palette::Text);
-            RECT tr{px + S(15), pane_hdr_y + S(3), px + pane_w - S(is_en_paint ? 112 : 84) - S(6), pane_hdr_y + pane_hdr_h};
-            DrawTextW(hdc, title, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            RECT tr{px + S(15), pane_hdr_y + S(3), px + pane_w - S(ph_reserve) - S(6), pane_hdr_y + pane_hdr_h};
+            DrawTextW(hdc, title, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
         };
 
         draw_pane_header(left_x,       L10n().pane_source_title, active_pane_ == 0);

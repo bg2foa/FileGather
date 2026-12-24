@@ -31,6 +31,20 @@ namespace {
 constexpr const wchar_t* kPortablePrefix = L"mtp://";
 constexpr const wchar_t* kGuidThisPcParsing = L"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
 
+const wchar_t* tr4(UiLang lang,
+                   const wchar_t* zh_cn,
+                   const wchar_t* zh_tw,
+                   const wchar_t* en,
+                   const wchar_t* ru) {
+    switch (lang) {
+        case UiLang::ZhTW: return zh_tw;
+        case UiLang::En:   return en;
+        case UiLang::Ru:   return ru;
+        case UiLang::ZhCN:
+        default:           return zh_cn;
+    }
+}
+
 // Fallback CLSIDs / IIDs in case older WinSDK headers omit any (already verified on Windows 10/11 & LLVM-MinGW)
 // Note: portabledeviceapi.h & portabledevicetypes.h in LLVM-MinGW already define these CLSIDs.
 
@@ -250,7 +264,7 @@ struct WpdDeviceSession {
 
             client_info->SetStringValue(WPD_CLIENT_NAME, L"FileGather");
             client_info->SetUnsignedIntegerValue(WPD_CLIENT_MAJOR_VERSION, 0);
-            client_info->SetUnsignedIntegerValue(WPD_CLIENT_MINOR_VERSION, 1);
+            client_info->SetUnsignedIntegerValue(WPD_CLIENT_MINOR_VERSION, 2);
             client_info->SetUnsignedIntegerValue(WPD_CLIENT_REVISION, 1);
             client_info->SetUnsignedIntegerValue(WPD_CLIENT_SECURITY_QUALITY_OF_SERVICE, SECURITY_IMPERSONATION);
             client_info->SetUnsignedIntegerValue(WPD_CLIENT_DESIRED_ACCESS, desired_access);
@@ -327,7 +341,7 @@ struct WpdDeviceSession {
             keys->Add(WPD_STORAGE_ACCESS_CAPABILITY);
         }
 
-        const bool is_en = (lang == UiLang::En);
+        const UiLang ui_lang = lang;
         LPWSTR ids[32]{};
         ULONG fetched = 0;
         while (true) {
@@ -376,7 +390,7 @@ struct WpdDeviceSession {
                     }
                 }
                 if (sname.empty()) {
-                    sname = is_en ? L"Internal Storage" : L"手机存储";
+                    sname = tr4(ui_lang, L"手机存储", L"手機儲存空間", L"Internal Storage", L"Память телефона");
                 }
 
                 PortableStorageInfo info;
@@ -416,7 +430,7 @@ struct WpdDeviceSession {
                 ULONG fb_cnt = 0;
                 if (SUCCEEDED(fb_enum->Next(8, fb_ids, &fb_cnt)) && fb_cnt > 0) {
                     std::wstring child_root_id = WPD_DEVICE_OBJECT_ID;
-                    std::wstring child_root_name = is_en ? L"Phone Storage" : L"手机存储";
+                    std::wstring child_root_name = tr4(ui_lang, L"手机存储", L"手機儲存空間", L"Phone Storage", L"Память телефона");
                     bool found_named_storage_folder = false;
 
                     // If there is a single storage folder child (e.g. iPhone "Internal Storage"), bind directly to its object ID
@@ -718,7 +732,7 @@ bool list_children_raw_locked(WpdDeviceSession& sess,
                               std::vector<DirEntryInfo>& out_entries,
                               UiLang lang,
                               std::wstring* out_err = nullptr) {
-    const bool is_en = (lang == UiLang::En);
+    const UiLang ui_lang = lang;
     ComPtr<IEnumPortableDeviceObjectIDs> enum_obj;
     HRESULT hr = sess.content->EnumObjects(0, parent_obj_id.c_str(), nullptr, enum_obj.put());
     if (FAILED(hr) || !enum_obj) {
@@ -806,14 +820,14 @@ bool list_children_raw_locked(WpdDeviceSession& sess,
 
             if (is_dir) {
                 info.size_str = L"<DIR>";
-                info.type_str = is_en ? L"Folder" : L"文件夹";
+                info.type_str = tr4(ui_lang, L"文件夹", L"資料夾", L"Folder", L"Папка");
             } else {
                 ULONGLONG sz = 0;
                 vals->GetUnsignedLargeIntegerValue(WPD_OBJECT_SIZE, &sz);
                 info.file_size = static_cast<uint64_t>(sz);
                 info.size_str = format_size_human(info.file_size);
                 info.ext_clean = get_file_extension_clean(display_name);
-                if (is_en) {
+                if (ui_lang == UiLang::En) {
                     if (info.ext_clean.empty()) {
                         info.type_str = L"File";
                     } else {
@@ -823,15 +837,26 @@ bool list_children_raw_locked(WpdDeviceSession& sess,
                         }
                         info.type_str = up + L" File";
                     }
-                } else {
+                } else if (ui_lang == UiLang::Ru) {
                     if (info.ext_clean.empty()) {
-                        info.type_str = L"文件";
+                        info.type_str = L"Файл";
                     } else {
                         std::wstring up = to_lower_ascii(info.ext_clean);
                         for (auto& ch : up) {
                             if (ch >= L'a' && ch <= L'z') ch = static_cast<wchar_t>(ch - L'a' + L'A');
                         }
-                        info.type_str = up + L" 文件";
+                        info.type_str = up + L" файл";
+                    }
+                } else {
+                    const wchar_t* file_word = (ui_lang == UiLang::ZhTW) ? L"檔案" : L"文件";
+                    if (info.ext_clean.empty()) {
+                        info.type_str = file_word;
+                    } else {
+                        std::wstring up = to_lower_ascii(info.ext_clean);
+                        for (auto& ch : up) {
+                            if (ch >= L'a' && ch <= L'z') ch = static_cast<wchar_t>(ch - L'a' + L'A');
+                        }
+                        info.type_str = up + L" " + file_word;
                     }
                 }
             }
@@ -1549,9 +1574,9 @@ bool portable_directory_exists(const std::wstring& path) {
     std::lock_guard<std::recursive_mutex> lk(sess->mtx);
     std::wstring obj_id;
     if (parts.storage_name.empty()) {
-        return sess->ensure_storages_loaded_locked(UiLang::Zh);
+        return sess->ensure_storages_loaded_locked(UiLang::ZhCN);
     }
-    return sess->resolve_path_to_object_id_locked(norm, UiLang::Zh, obj_id);
+    return sess->resolve_path_to_object_id_locked(norm, UiLang::ZhCN, obj_id);
 }
 
 bool portable_create_directory(const std::wstring& path, std::wstring* out_err) {
@@ -1571,7 +1596,7 @@ bool portable_create_directory(const std::wstring& path, std::wstring* out_err) 
     if (!sess) return false;
 
     std::lock_guard<std::recursive_mutex> lk(sess->mtx);
-    if (!sess->ensure_storages_loaded_locked(UiLang::Zh, out_err)) return false;
+    if (!sess->ensure_storages_loaded_locked(UiLang::ZhCN, out_err)) return false;
 
     std::wstring dev_base = std::wstring(kPortablePrefix) + sanitize_portable_segment(sess->friendly_name);
     std::wstring cur_path;
@@ -1624,7 +1649,7 @@ bool portable_create_directory(const std::wstring& path, std::wstring* out_err) 
         }
 
         PortableNodeInfo existing;
-        if (find_child_object_by_name_locked(*sess, cur_obj_id, seg, UiLang::Zh, existing) && existing.is_dir) {
+        if (find_child_object_by_name_locked(*sess, cur_obj_id, seg, UiLang::ZhCN, existing) && existing.is_dir) {
             cur_path = next_path;
             cur_obj_id = existing.object_id;
             sess->path_to_obj_id[lower_w(next_path)] = cur_obj_id;
@@ -1651,7 +1676,7 @@ Status portable_list_entries(const std::wstring& dir_path,
                              UiLang lang) {
     ensure_thread_com();
     out_entries.clear();
-    const bool is_en = (lang == UiLang::En);
+    const UiLang ui_lang = lang;
     std::wstring norm = normalize_portable_path(dir_path);
     if (!is_portable_path(norm)) {
         return Status::Error(StatusCode::InvalidArgument, "Invalid portable path");
@@ -1672,7 +1697,7 @@ Status portable_list_entries(const std::wstring& dir_path,
             info.is_dir = true;
             info.size_str = L"<PHONE>";
             info.modified_str = L"";
-            info.type_str = is_en ? L"Phone Device" : L"手机设备";
+            info.type_str = tr4(ui_lang, L"手机设备", L"手機裝置", L"Phone Device", L"Телефон");
             out_entries.push_back(std::move(info));
         }
         return Status::OK();
@@ -1703,7 +1728,7 @@ Status portable_list_entries(const std::wstring& dir_path,
             } else {
                 info.size_str = L"<DIR>";
             }
-            info.type_str = is_en ? L"Phone Storage" : L"手机存储";
+            info.type_str = tr4(ui_lang, L"手机存储", L"手機儲存空間", L"Phone Storage", L"Память телефона");
             out_entries.push_back(std::move(info));
         }
         return Status::OK();
@@ -1736,7 +1761,7 @@ bool portable_stat_node(const std::wstring& path, PortableNodeInfo& out_node) {
 
     std::lock_guard<std::recursive_mutex> lk(sess->mtx);
     std::wstring obj_id;
-    if (sess->resolve_path_to_object_id_locked(norm, UiLang::Zh, obj_id)) {
+    if (sess->resolve_path_to_object_id_locked(norm, UiLang::ZhCN, obj_id)) {
         out_node.object_id = obj_id;
         out_node.name = parts.sub_segments.empty() ? parts.storage_name : parts.sub_segments.back();
         out_node.is_dir = true;
@@ -1748,10 +1773,10 @@ bool portable_stat_node(const std::wstring& path, PortableNodeInfo& out_node) {
     std::wstring parent_p = parent_portable_path(norm);
     std::wstring fname = parts.sub_segments.back();
     std::wstring parent_obj_id;
-    if (!sess->resolve_path_to_object_id_locked(parent_p, UiLang::Zh, parent_obj_id)) {
+    if (!sess->resolve_path_to_object_id_locked(parent_p, UiLang::ZhCN, parent_obj_id)) {
         return false;
     }
-    return find_child_object_by_name_locked(*sess, parent_obj_id, fname, UiLang::Zh, out_node);
+    return find_child_object_by_name_locked(*sess, parent_obj_id, fname, UiLang::ZhCN, out_node);
 }
 
 bool portable_delete_object(const std::wstring& portable_file_path, std::wstring* out_err) {
@@ -1773,14 +1798,14 @@ bool portable_delete_object(const std::wstring& portable_file_path, std::wstring
 
     std::lock_guard<std::recursive_mutex> lk(sess->mtx);
     std::wstring obj_id;
-    if (!sess->resolve_path_to_object_id_locked(norm, UiLang::Zh, obj_id)) {
+    if (!sess->resolve_path_to_object_id_locked(norm, UiLang::ZhCN, obj_id)) {
         std::wstring parent_p = parent_portable_path(norm);
         std::wstring parent_obj_id;
-        if (!sess->resolve_path_to_object_id_locked(parent_p, UiLang::Zh, parent_obj_id, out_err)) {
+        if (!sess->resolve_path_to_object_id_locked(parent_p, UiLang::ZhCN, parent_obj_id, out_err)) {
             return false;
         }
         PortableNodeInfo ni;
-        if (!find_child_object_by_name_locked(*sess, parent_obj_id, parts.sub_segments.back(), UiLang::Zh, ni)) {
+        if (!find_child_object_by_name_locked(*sess, parent_obj_id, parts.sub_segments.back(), UiLang::ZhCN, ni)) {
             if (out_err) *out_err = L"Object not found on phone";
             return false;
         }
@@ -1834,7 +1859,7 @@ bool portable_delete_empty_subdirs(const std::wstring& root_source,
     auto rec = [&](auto& self, const std::wstring& cur, bool is_root) -> bool {
         if (cancel_flag && cancel_flag->load()) return false;
         std::vector<DirEntryInfo> entries;
-        if (!portable_list_entries(cur, entries, UiLang::Zh).ok()) return false;
+        if (!portable_list_entries(cur, entries, UiLang::ZhCN).ok()) return false;
 
         bool has_any_file = false;
         std::vector<std::wstring> sub_dirs;
@@ -1890,7 +1915,7 @@ bool portable_copy_file_to_local(const std::wstring& src_portable_path,
 
     std::shared_ptr<WpdDeviceSession> sess;
     std::wstring obj_id;
-    if (!get_session_and_object_id(src_portable_path, sess, obj_id, UiLang::Zh, out_err)) {
+    if (!get_session_and_object_id(src_portable_path, sess, obj_id, UiLang::ZhCN, out_err)) {
         return false;
     }
 
@@ -1971,7 +1996,7 @@ bool portable_copy_local_to_file(const std::wstring& src_local_path,
 
     std::shared_ptr<WpdDeviceSession> sess;
     std::wstring parent_obj_id;
-    if (!get_session_and_object_id(dst_dir, sess, parent_obj_id, UiLang::Zh, out_err)) {
+    if (!get_session_and_object_id(dst_dir, sess, parent_obj_id, UiLang::ZhCN, out_err)) {
         return false;
     }
 
@@ -2020,8 +2045,8 @@ bool portable_copy_portable_to_portable(const std::wstring& src_portable_path,
     // Lock sessions in consistent device_id order to prevent deadlocks if same or two phones
     std::shared_ptr<WpdDeviceSession> src_sess, dst_sess;
     std::wstring src_obj_id, dst_parent_obj_id;
-    if (!get_session_and_object_id(norm_src, src_sess, src_obj_id, UiLang::Zh, out_err)) return false;
-    if (!get_session_and_object_id(dst_dir, dst_sess, dst_parent_obj_id, UiLang::Zh, out_err)) return false;
+    if (!get_session_and_object_id(norm_src, src_sess, src_obj_id, UiLang::ZhCN, out_err)) return false;
+    if (!get_session_and_object_id(dst_dir, dst_sess, dst_parent_obj_id, UiLang::ZhCN, out_err)) return false;
 
     std::unique_lock<std::recursive_mutex> lk1(src_sess->mtx, std::defer_lock);
     std::unique_lock<std::recursive_mutex> lk2(dst_sess->mtx, std::defer_lock);
