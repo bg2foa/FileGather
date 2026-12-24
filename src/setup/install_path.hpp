@@ -15,6 +15,12 @@ enum class SetupLang {
     ZhTW = 1,
     En   = 2,
     Ru   = 3,
+    Es   = 4,
+    Pt   = 5,
+    Fr   = 6,
+    De   = 7,
+    Ja   = 8,
+    Ko   = 9,
 };
 
 inline SetupLang locale_name_to_setup_lang(const std::wstring& locale_name) {
@@ -30,12 +36,14 @@ inline SetupLang locale_name_to_setup_lang(const std::wstring& locale_name) {
             }
             return SetupLang::ZhCN;
         }
-        if (low == L"ru" || low.rfind(L"ru-", 0) == 0) {
-            return SetupLang::Ru;
-        }
-        if (low == L"en" || low.rfind(L"en-", 0) == 0) {
-            return SetupLang::En;
-        }
+        if (low == L"ru" || low.rfind(L"ru-", 0) == 0) return SetupLang::Ru;
+        if (low == L"es" || low.rfind(L"es-", 0) == 0) return SetupLang::Es;
+        if (low == L"pt" || low.rfind(L"pt-", 0) == 0) return SetupLang::Pt;
+        if (low == L"fr" || low.rfind(L"fr-", 0) == 0) return SetupLang::Fr;
+        if (low == L"de" || low.rfind(L"de-", 0) == 0) return SetupLang::De;
+        if (low == L"ja" || low.rfind(L"ja-", 0) == 0) return SetupLang::Ja;
+        if (low == L"ko" || low.rfind(L"ko-", 0) == 0) return SetupLang::Ko;
+        if (low == L"en" || low.rfind(L"en-", 0) == 0) return SetupLang::En;
     }
     return SetupLang::En;
 }
@@ -50,7 +58,13 @@ inline SetupLang lang_id_to_setup_lang(unsigned short lang_id) {
         }
         return SetupLang::ZhCN;
     }
-    if (prim == LANG_RUSSIAN) return SetupLang::Ru;
+    if (prim == LANG_RUSSIAN)    return SetupLang::Ru;
+    if (prim == LANG_SPANISH)    return SetupLang::Es;
+    if (prim == LANG_PORTUGUESE) return SetupLang::Pt;
+    if (prim == LANG_FRENCH)     return SetupLang::Fr;
+    if (prim == LANG_GERMAN)     return SetupLang::De;
+    if (prim == LANG_JAPANESE)   return SetupLang::Ja;
+    if (prim == LANG_KOREAN)     return SetupLang::Ko;
     return SetupLang::En;
 }
 
@@ -61,8 +75,9 @@ inline SetupLang detect_system_setup_lang() {
         for (auto& ch : low) {
             if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch - L'A' + L'a');
         }
-        if (low.rfind(L"zh", 0) == 0 || low == L"ru" || low.rfind(L"ru-", 0) == 0 ||
-            low == L"en" || low.rfind(L"en-", 0) == 0) {
+        if (low.rfind(L"zh", 0) == 0 || low.rfind(L"ru", 0) == 0 || low.rfind(L"es", 0) == 0 ||
+            low.rfind(L"pt", 0) == 0 || low.rfind(L"fr", 0) == 0 || low.rfind(L"de", 0) == 0 ||
+            low.rfind(L"ja", 0) == 0 || low.rfind(L"ko", 0) == 0 || low.rfind(L"en", 0) == 0) {
             return locale_name_to_setup_lang(low);
         }
     }
@@ -90,6 +105,12 @@ inline bool parse_setup_lang_override(const std::wstring& raw, SetupLang& out) {
     if (s == L"zh-tw" || s == L"zh_tw" || s == L"zh-hk" || s == L"zh-mo" || s == L"zh-hant") { out = SetupLang::ZhTW; return true; }
     if (s == L"en" || s == L"en-us" || s == L"en_us") { out = SetupLang::En; return true; }
     if (s == L"ru" || s == L"ru-ru" || s == L"ru_ru") { out = SetupLang::Ru; return true; }
+    if (s == L"es" || s == L"es-es" || s == L"es_es") { out = SetupLang::Es; return true; }
+    if (s == L"pt" || s == L"pt-br" || s == L"pt_br" || s == L"pt-pt") { out = SetupLang::Pt; return true; }
+    if (s == L"fr" || s == L"fr-fr" || s == L"fr_fr") { out = SetupLang::Fr; return true; }
+    if (s == L"de" || s == L"de-de" || s == L"de_de") { out = SetupLang::De; return true; }
+    if (s == L"ja" || s == L"ja-jp" || s == L"ja_jp") { out = SetupLang::Ja; return true; }
+    if (s == L"ko" || s == L"ko-kr" || s == L"ko_kr") { out = SetupLang::Ko; return true; }
     return false;
 }
 

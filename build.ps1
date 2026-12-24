@@ -33,6 +33,9 @@ $AppSrcsCommon = @(
     "src\cli\cli.cpp",
     "src\gui\icons.cpp",
     "src\gui\i18n.cpp",
+    "src\gui\i18n_zh_en_ru.cpp",
+    "src\gui\i18n_eu.cpp",
+    "src\gui\i18n_cjk.cpp",
     "src\gui\dialogs.cpp",
     "src\gui\app.cpp",
     "src\shell\context_menu.cpp"
@@ -46,7 +49,9 @@ try {
     # 1. Build & run core unit + E2E test suite
     if (-not $SkipTests) {
         Write-Host "[1/4] Building & running core unit + E2E test suite..." -ForegroundColor Cyan
-        & $ClangX64 -std=c++17 -O2 -Wall -Wextra @CommonDefs -Isrc tests\test_core.cpp @CoreSrcs src\gui\i18n.cpp -o "$TmpBuild\test_core.exe" -static @CoreLibs
+        & $ClangX64 -std=c++17 -O2 -Wall -Wextra @CommonDefs -Isrc tests\test_core.cpp @CoreSrcs `
+            src\gui\i18n.cpp src\gui\i18n_zh_en_ru.cpp src\gui\i18n_eu.cpp src\gui\i18n_cjk.cpp `
+            -o "$TmpBuild\test_core.exe" -static @CoreLibs
         if ($LASTEXITCODE -ne 0) { throw "Test build failed." }
         & "$TmpBuild\test_core.exe"
         if ($LASTEXITCODE -ne 0) { throw "Unit tests failed." }
@@ -57,7 +62,7 @@ try {
     & $ClangX64 -std=c++17 -O2 src\tools\pack_payload.cpp -o "$TmpBuild\pack_payload.exe" -static
     if ($LASTEXITCODE -ne 0) { throw "pack_payload build failed." }
 
-    # 3. Build x64 & x86 Portable + Installer artifacts into version\0.2.1
+    # 3. Build x64 & x86 Portable + Installer artifacts into version\0.2.2
     function Build-Arch {
         param(
             [string]$Arch,

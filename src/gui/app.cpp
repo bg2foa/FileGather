@@ -702,10 +702,22 @@ private:
         int w_type_min = 74;
         int w_type_pct = 16;
         int w_mod_min = 124;
-        if (active_lang_ == ActiveLang::ZhTW) {
-            w_type_min = 100; w_type_pct = 19;
-        } else if (active_lang_ == ActiveLang::Ru) {
-            w_type_min = 116; w_type_pct = 21; w_mod_min = 136;
+        switch (active_lang_) {
+            case ActiveLang::ZhTW:
+                w_type_min = 100; w_type_pct = 19; break;
+            case ActiveLang::Ja:
+                w_type_min = 100; w_type_pct = 19; break;
+            case ActiveLang::Ko:
+                w_type_min = 96;  w_type_pct = 18; break;
+            case ActiveLang::Ru:
+                w_type_min = 116; w_type_pct = 21; w_mod_min = 136; break;
+            case ActiveLang::Es:
+            case ActiveLang::Pt:
+            case ActiveLang::Fr:
+            case ActiveLang::De:
+                w_type_min = 104; w_type_pct = 19; w_mod_min = 136; break;
+            default:
+                break;
         }
         int w_type = std::max(S(w_type_min), usable * w_type_pct / 100);
         int w_size = std::max(S(68), usable * 14 / 100);
@@ -739,6 +751,14 @@ private:
             HFONT f = CreateFontW(-S(px), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
             if (!f && active_lang_ == ActiveLang::ZhTW) {
+                f = CreateFontW(-S(px), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
+            }
+            if (!f && active_lang_ == ActiveLang::Ja) {
+                f = CreateFontW(-S(px), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Meiryo UI");
+            }
+            if (!f && (active_lang_ == ActiveLang::Ja || active_lang_ == ActiveLang::Ko)) {
                 f = CreateFontW(-S(px), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                 OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");
             }
@@ -943,8 +963,21 @@ private:
     // --------------------------------------------------------
     // Fixed 3:2 Window Layout Engine (960 x 640 logical)
     // --------------------------------------------------------
+    int measure_text_px(HFONT fnt, const std::wstring& txt) const {
+        if (!fnt || txt.empty() || !hwnd_) return 0;
+        HDC hdc = GetDC(hwnd_);
+        if (!hdc) return 0;
+        HGDIOBJ old = SelectObject(hdc, fnt);
+        SIZE sz{};
+        GetTextExtentPoint32W(hdc, txt.c_str(), static_cast<int>(txt.size()), &sz);
+        if (old) SelectObject(hdc, old);
+        ReleaseDC(hwnd_, hdc);
+        return static_cast<int>(sz.cx);
+    }
+
     void layout_controls(int cw, int ch) {
         if (cw <= 0 || ch <= 0) return;
+        const auto& S10n = L10n();
         const int pad = S(14);
         const int top_h = S(48);
         const int bar1_y = top_h;
@@ -971,7 +1004,11 @@ private:
             opt_base = 136; about_base = 108; lang_base = 68; ph_base = 92;
         }
 
-        const int opt_w   = S(opt_base);
+        const int lang_w  = std::max(S(lang_base),  measure_text_px(font_ui_, S10n.btn_language) + S(20));
+        const int about_w = std::max(S(about_base), measure_text_px(font_ui_, S10n.btn_about)    + S(22));
+        const int opt_text_w   = measure_text_px(font_ui_,  S10n.btn_options);
+        const int start_text_w = measure_text_px(font_bold_, gathering_ ? S10n.btn_stop_gather : S10n.btn_start_gather);
+        const int opt_w   = std::max(S(opt_base), std::max(opt_text_w, start_text_w) + S(24));
         const int opt_h   = S(32);
         const int start_w = opt_w;
         const int start_h = opt_h;
@@ -981,12 +1018,10 @@ private:
         const int opt_x = start_x - S(8) - opt_w;
         MoveWindow(h_btn_options_, opt_x, (top_h - opt_h) / 2, opt_w, opt_h, TRUE);
 
-        const int about_w = S(about_base);
         const int about_h = S(30);
         const int about_x = opt_x - S(8) - about_w;
         MoveWindow(h_btn_about_, about_x, (top_h - about_h) / 2, about_w, about_h, TRUE);
 
-        const int lang_w = S(lang_base);
         const int lang_x = about_x - S(4) - lang_w;
         MoveWindow(h_btn_lang_, lang_x, (top_h - about_h) / 2, lang_w, about_h, TRUE);
 
@@ -1012,10 +1047,12 @@ private:
         const int left_x = pad;
         const int rail_x = left_x + pane_w + rail_gap;
         const int right_x_pane = rail_x + rail_w + rail_gap;
+        const int ph_w_computed = std::min(pane_w * 48 / 100,
+                                           std::max(S(ph_base), measure_text_px(font_small_, S10n.btn_phone_storage) + S(20)));
 
         // 路径输入框右侧 6 个等大正方形按钮（顺序：浏览、新建、打开、返回到、前进到、返回上一级）
         auto layout_pane = [&](HWND ph, HWND ed, HWND br, HWND nw, HWND op, HWND bk, HWND fw, HWND up, HWND lv, int px) {
-            const int ph_w = S(ph_base);
+            const int ph_w = ph_w_computed;
             const int ph_h = pane_hdr_h;
             MoveWindow(ph, px + pane_w - ph_w, pane_hdr_y, ph_w, ph_h, TRUE);
 
@@ -2576,13 +2613,17 @@ private:
             RECT dot{px + S(2), pane_hdr_y + S(8), px + S(2) + dot_sz, pane_hdr_y + S(8) + dot_sz};
             FillRectColor(hdc, dot, active ? Palette::Blue : Palette::Muted);
 
-            int ph_reserve = 88;
-            if (active_lang_ == ActiveLang::En) ph_reserve = 112;
-            else if (active_lang_ == ActiveLang::ZhTW) ph_reserve = 104;
-            else if (active_lang_ == ActiveLang::Ru) ph_reserve = 98;
+            int ph_reserve = S(90);
+            if (active_lang_ == ActiveLang::En) ph_reserve = S(112);
+            else if (active_lang_ == ActiveLang::ZhTW || active_lang_ == ActiveLang::Ja || active_lang_ == ActiveLang::Ko) ph_reserve = S(114);
+            else if (active_lang_ == ActiveLang::Ru) ph_reserve = S(104);
+            else if (active_lang_ == ActiveLang::Es || active_lang_ == ActiveLang::Pt || active_lang_ == ActiveLang::Fr || active_lang_ == ActiveLang::De) {
+                ph_reserve = std::min(pane_w * 48 / 100,
+                                      std::max(S(124), measure_text_px(font_small_, L10n().btn_phone_storage) + S(24)));
+            }
             SelectObject(hdc, font_ui_);
             SetTextColor(hdc, active ? Palette::Dark : Palette::Text);
-            RECT tr{px + S(15), pane_hdr_y + S(3), px + pane_w - S(ph_reserve) - S(6), pane_hdr_y + pane_hdr_h};
+            RECT tr{px + S(15), pane_hdr_y + S(3), px + pane_w - ph_reserve - S(6), pane_hdr_y + pane_hdr_h};
             DrawTextW(hdc, title, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
         };
 

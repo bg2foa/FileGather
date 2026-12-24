@@ -35,8 +35,22 @@ HFONT create_lang_font(ActiveLang lang, int px, UINT dpi, int weight, bool itali
     };
     HFONT f = mk(ui_font_family(lang));
     if (!f && lang == ActiveLang::ZhTW) f = mk(L"Microsoft YaHei UI");
+    if (!f && lang == ActiveLang::Ja)   f = mk(L"Meiryo UI");
+    if (!f && (lang == ActiveLang::Ja || lang == ActiveLang::Ko)) f = mk(L"Microsoft YaHei UI");
     if (!f) f = mk(L"Segoe UI");
     return f;
+}
+
+int measure_hwnd_text_px(HWND hwnd, HFONT fnt, const std::wstring& txt) {
+    if (!hwnd || !fnt || txt.empty()) return 0;
+    HDC hdc = GetDC(hwnd);
+    if (!hdc) return 0;
+    HGDIOBJ old = SelectObject(hdc, fnt);
+    SIZE sz{};
+    GetTextExtentPoint32W(hdc, txt.c_str(), static_cast<int>(txt.size()), &sz);
+    if (old) SelectObject(hdc, old);
+    ReleaseDC(hwnd, hdc);
+    return static_cast<int>(sz.cx);
 }
 
 std::vector<std::wstring> split_and_validate_other_exts(const std::wstring& raw, bool& ok) {
@@ -45,29 +59,41 @@ std::vector<std::wstring> split_and_validate_other_exts(const std::wstring& raw,
     std::wstring s = trim_ws(raw);
     if (s.empty()) return out;
 
-    // Reject leading/trailing/consecutive commas or spaces inside tokens
+    // Reject leading/trailing/consecutive commas
     if (s.front() == L',' || s.back() == L',') return out;
+
+    auto push_token = [&](std::wstring tok) -> bool {
+        tok = trim_ws(tok);
+        if (tok.empty()) return false;
+        if (tok.front() == L'.') tok.erase(tok.begin());
+        if (tok.empty() || tok.front() == L'.' || tok.back() == L'.') return false;
+        for (wchar_t ch : tok) {
+            bool valid = (ch >= L'a' && ch <= L'z') || (ch >= L'A' && ch <= L'Z') ||
+                         (ch >= L'0' && ch <= L'9') || ch == L'.';
+            if (!valid) return false;
+        }
+        tok = to_lower_ascii(tok);
+        if (std::find(out.begin(), out.end(), tok) == out.end()) {
+            out.push_back(std::move(tok));
+        }
+        return true;
+    };
 
     size_t pos = 0;
     while (pos <= s.size()) {
         size_t comma = s.find(L',', pos);
-        std::wstring tok = (comma == std::wstring::npos) ? s.substr(pos) : s.substr(pos, comma - pos);
-        tok = trim_ws(tok);
-        if (tok.empty()) return out; // e.g. ",,"
-        if (tok.front() != L'.' && tok.size() > 0) {
-            // Allow both ".jpg" and "jpg"? Prompt says 输入".扩展名"，用英文逗号隔开 -> require valid .ext or ext, validate chars strictly
-        }
-        std::wstring clean = tok;
-        if (clean.front() == L'.') clean.erase(clean.begin());
-        if (clean.empty() || clean.front() == L'.' || clean.back() == L'.') return out;
-        for (wchar_t ch : clean) {
-            bool valid = (ch >= L'a' && ch <= L'z') || (ch >= L'A' && ch <= L'Z') ||
-                         (ch >= L'0' && ch <= L'9') || ch == L'.';
-            if (!valid) return out;
-        }
-        clean = to_lower_ascii(clean);
-        if (std::find(out.begin(), out.end(), clean) == out.end()) {
-            out.push_back(std::move(clean));
+        std::wstring part = (comma == std::wstring::npos) ? s.substr(pos) : s.substr(pos, comma - pos);
+        part = trim_ws(part);
+        if (part.empty()) return out; // e.g. ",,"
+        size_t sp_pos = 0;
+        while (sp_pos < part.size()) {
+            while (sp_pos < part.size() && part[sp_pos] == L' ') ++sp_pos;
+            if (sp_pos >= part.size()) break;
+            size_t sp_end = part.find(L' ', sp_pos);
+            std::wstring tok = (sp_end == std::wstring::npos) ? part.substr(sp_pos) : part.substr(sp_pos, sp_end - sp_pos);
+            if (!push_token(std::move(tok))) return out;
+            if (sp_end == std::wstring::npos) break;
+            sp_pos = sp_end + 1;
         }
         if (comma == std::wstring::npos) break;
         pos = comma + 1;
@@ -903,6 +929,7 @@ struct OptionsDlgState {
     HWND hov_btn = nullptr;
     bool tracking = false;
     bool ext_filter_warning = false;
+    int final_client_w = 556;
 
     int S(int px) const { return ScaleDpi(px, dpi); }
 };
@@ -911,7 +938,7 @@ bool is_allowed_other_ext_char(wchar_t ch) {
     if ((ch >= L'a' && ch <= L'z') || (ch >= L'A' && ch <= L'Z') || (ch >= L'0' && ch <= L'9')) {
         return true;
     }
-    return ch == L'.' || ch == L',';
+    return ch == L'.' || ch == L',' || ch == L' ';
 }
 
 bool is_valid_other_ext_paste(const wchar_t* text) {
@@ -1147,24 +1174,107 @@ LRESULT CALLBACK OptionsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int ok_w = 78;
 
             if (st->lang == ActiveLang::En) {
-                W = 532; lbl_w = 94;
-                cleanup_w = 226; skip_x = L + 234; skip_w = 254;
-                sec_w = 166; hint_x = L + 170; hint_w = 230;
-                cat_lbl_w = 136; can_w = 92; ok_w = 84;
+                W = 536; lbl_w = 96;
+                cleanup_w = 226; skip_x = L + 236; skip_w = 254;
+                sec_w = 166; hint_x = L + 172; hint_w = 236;
+                cat_lbl_w = 140; can_w = 92; ok_w = 84;
             } else if (st->lang == ActiveLang::ZhTW) {
-                W = 532; lbl_w = 90;
+                W = 536; lbl_w = 92;
                 cleanup_w = 220; skip_x = L + 232; skip_w = 270;
-                sec_w = 126; hint_x = L + 132; hint_w = 250;
-                cat_lbl_w = 118; can_w = 78; ok_w = 78;
+                sec_w = 126; hint_x = L + 134; hint_w = 250;
+                cat_lbl_w = 120; can_w = 78; ok_w = 78;
             } else if (st->lang == ActiveLang::Ru) {
-                W = 640; lbl_w = 126;
-                cleanup_w = 256; skip_x = L + 266; skip_w = 350;
-                sec_w = 206; hint_x = L + 214; hint_w = 390;
-                cat_lbl_w = 138; can_w = 108; ok_w = 92;
+                W = 648; lbl_w = 128;
+                cleanup_w = 256; skip_x = L + 268; skip_w = 352;
+                sec_w = 208; hint_x = L + 216; hint_w = 396;
+                cat_lbl_w = 142; can_w = 108; ok_w = 92;
+            } else if (st->lang == ActiveLang::Es || st->lang == ActiveLang::Pt) {
+                W = 624; lbl_w = 116;
+                cleanup_w = 242; skip_x = L + 252; skip_w = 344;
+                sec_w = 214; hint_x = L + 222; hint_w = 364;
+                cat_lbl_w = 164; can_w = 104; ok_w = 92;
+            } else if (st->lang == ActiveLang::Fr) {
+                W = 636; lbl_w = 108;
+                cleanup_w = 264; skip_x = L + 274; skip_w = 334;
+                sec_w = 218; hint_x = L + 226; hint_w = 372;
+                cat_lbl_w = 152; can_w = 104; ok_w = 86;
+            } else if (st->lang == ActiveLang::De) {
+                W = 668; lbl_w = 138;
+                cleanup_w = 264; skip_x = L + 276; skip_w = 366;
+                sec_w = 226; hint_x = L + 234; hint_w = 398;
+                cat_lbl_w = 156; can_w = 114; ok_w = 92;
+            } else if (st->lang == ActiveLang::Ja || st->lang == ActiveLang::Ko) {
+                W = 588; lbl_w = 132;
+                cleanup_w = 236; skip_x = L + 248; skip_w = 314;
+                sec_w = 160; hint_x = L + 168; hint_w = 320;
+                cat_lbl_w = 136; can_w = 94; ok_w = 84;
             }
+
+            // Dynamically expand key widths if any localized label exceeds baseline
+            int max_lbl_px = std::max({
+                measure_hwnd_text_px(hwnd, st->font_ui, S10n.lbl_action),
+                measure_hwnd_text_px(hwnd, st->font_ui, S10n.lbl_scope),
+                measure_hwnd_text_px(hwnd, st->font_ui, S10n.lbl_conflict),
+                measure_hwnd_text_px(hwnd, st->font_ui, S10n.lbl_organize)
+            });
+            if (max_lbl_px > 0) {
+                int need_lbl = MulDiv(max_lbl_px + st->S(14), 96, static_cast<int>(st->dpi));
+                if (need_lbl > lbl_w) lbl_w = need_lbl;
+            }
+            int max_cat_px = 0;
+            for (int i = 0; i < 8; ++i) {
+                max_cat_px = std::max(max_cat_px, measure_hwnd_text_px(hwnd, st->font_ui, S10n.preset_labels[i]));
+            }
+            if (max_cat_px > 0) {
+                int need_cat = MulDiv(max_cat_px + st->S(34), 96, static_cast<int>(st->dpi));
+                if (need_cat > cat_lbl_w) cat_lbl_w = need_cat;
+            }
+            int cl_px = measure_hwnd_text_px(hwnd, st->font_ui, S10n.chk_cleanup_empty);
+            int sk_px = measure_hwnd_text_px(hwnd, st->font_ui, S10n.chk_skip_same_size);
+            if (cl_px > 0 && sk_px > 0) {
+                int cl_need = MulDiv(cl_px + st->S(30), 96, static_cast<int>(st->dpi));
+                int sk_need = MulDiv(sk_px + st->S(30), 96, static_cast<int>(st->dpi));
+                if (cl_need > cleanup_w) cleanup_w = cl_need;
+                skip_x = L + cleanup_w + 10;
+                skip_w = sk_need;
+                int need_w_chks = skip_x + skip_w + L;
+                if (need_w_chks > W) W = need_w_chks;
+            }
+            int sec_px = measure_hwnd_text_px(hwnd, st->font_ui, S10n.opts_sec_type_ext);
+            int hnt_px = measure_hwnd_text_px(hwnd, st->font_small, S10n.opts_filetype_hint);
+            if (sec_px > 0 && hnt_px > 0) {
+                int sn = MulDiv(sec_px + st->S(12), 96, static_cast<int>(st->dpi));
+                int hn = MulDiv(hnt_px + st->S(12), 96, static_cast<int>(st->dpi));
+                if (sn > sec_w) sec_w = sn;
+                hint_x = L + sec_w + 8;
+                hint_w = hn;
+                int need_w_sec = hint_x + hint_w + L;
+                if (need_w_sec > W) W = need_w_sec;
+            }
+            int can_px = measure_hwnd_text_px(hwnd, st->font_ui, S10n.btn_cancel);
+            int ok_px  = measure_hwnd_text_px(hwnd, st->font_ui, S10n.btn_ok);
+            if (can_px > 0) can_w = std::max(can_w, MulDiv(can_px + st->S(34), 96, static_cast<int>(st->dpi)));
+            if (ok_px > 0)  ok_w  = std::max(ok_w,  MulDiv(ok_px  + st->S(34), 96, static_cast<int>(st->dpi)));
 
             const int cmb_x = L + lbl_w + 4;
             const int cmb_w = W - lbl_w - 4;
+
+            // Sync dialog client width if content expanded beyond initial width (never clip right edge!)
+            const int desired_client_w = W + 2 * L;
+            if (desired_client_w > st->final_client_w) {
+                st->final_client_w = desired_client_w;
+                RECT wr{0, 0, st->S(st->final_client_w), st->S(542)};
+                AdjustWindowRectEx(&wr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);
+                int nw = wr.right - wr.left;
+                int nh = wr.bottom - wr.top;
+                RECT orc{};
+                int nx = 100, ny = 100;
+                if (HWND ow = GetWindow(hwnd, GW_OWNER); ow && GetWindowRect(ow, &orc)) {
+                    nx = orc.left + ((orc.right - orc.left) - nw) / 2;
+                    ny = orc.top + ((orc.bottom - orc.top) - nh) / 2;
+                }
+                SetWindowPos(hwnd, nullptr, nx, ny, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
 
             auto mk_lbl = [&](const wchar_t* txt, int x, int y, int w, int h, HFONT fnt,
                               int id = 0, DWORD extra_st = 0) -> HWND {
@@ -1539,8 +1649,13 @@ LRESULT CALLBACK FlatPromptWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
             }
 
-            int single_w = (st->lang == ActiveLang::Ru) ? 104 : 84;
-            int dual_w   = (st->lang == ActiveLang::Ru) ? 114 : 88;
+            int single_w = 84;
+            int dual_w   = 88;
+            int ok_px = measure_hwnd_text_px(hwnd, st->font_ui, st->confirm_text);
+            int ca_px = measure_hwnd_text_px(hwnd, st->font_ui, st->cancel_text);
+            if (ok_px > 0) single_w = std::max(single_w, MulDiv(ok_px + st->S(40), 96, static_cast<int>(st->dpi)));
+            if (ok_px > 0) dual_w   = std::max(dual_w,   MulDiv(ok_px + st->S(40), 96, static_cast<int>(st->dpi)));
+            if (ca_px > 0) dual_w   = std::max(dual_w,   MulDiv(ca_px + st->S(40), 96, static_cast<int>(st->dpi)));
             if (st->cancel_text.empty()) {
                 st->h_btn_right = mk_btn(st->confirm_text.c_str(), cw - 24 - single_w, btn_y, single_w, 28, IDOK);
                 SetFocus(st->h_btn_right);
@@ -1687,7 +1802,13 @@ int run_flat_prompt_modal(HWND owner, FlatPromptState& st) {
     if (!st.dpi) st.dpi = 96;
 
     int client_h = st.has_input ? 172 : 160;
-    int cw_base = (st.lang == ActiveLang::Ru) ? 460 : 400;
+    int cw_base = 400;
+    if (st.lang == ActiveLang::Ru || st.lang == ActiveLang::De || st.lang == ActiveLang::Fr ||
+        st.lang == ActiveLang::Es || st.lang == ActiveLang::Pt) {
+        cw_base = 464;
+    } else if (st.lang == ActiveLang::Ja || st.lang == ActiveLang::Ko) {
+        cw_base = 436;
+    }
     st.client_w = cw_base;
     RECT rc{0, 0, ScaleDpi(cw_base, st.dpi), ScaleDpi(client_h, st.dpi)};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
@@ -1754,15 +1875,32 @@ void show_about_dialog(HWND owner, UINT dpi, const std::wstring& version,
     st.arch = arch;
     st.edition = edition;
     st.lang = lang;
-    if (lang == ActiveLang::En) {
-        st.client_w = 404; st.ok_w = 74;
-    } else if (lang == ActiveLang::ZhTW) {
-        st.client_w = 396; st.ok_w = 74;
-    } else if (lang == ActiveLang::Ru) {
-        st.client_w = 456; st.ok_w = 84;
-    } else {
-        st.client_w = 384; st.ok_w = 72;
+    if (HDC hdc = GetDC(owner)) {
+        HFONT fui = create_lang_font(lang, 13, st.dpi, FW_NORMAL, false);
+        HFONT flnk = create_lang_font(lang, 13, st.dpi, FW_NORMAL, true);
+        const auto& S10n = get_strings(lang);
+        int tx = ScaleDpi(44, st.dpi);
+        int max_right = 0;
+        auto measure_line = [&](HFONT f, const std::wstring& s) {
+            HGDIOBJ old = SelectObject(hdc, f);
+            SIZE sz{};
+            GetTextExtentPoint32W(hdc, s.c_str(), static_cast<int>(s.size()), &sz);
+            if (old) SelectObject(hdc, old);
+            return tx + static_cast<int>(sz.cx);
+        };
+        max_right = std::max(max_right, measure_line(fui, std::wstring(S10n.about_version_prefix) + st.version));
+        max_right = std::max(max_right, measure_line(fui, std::wstring(S10n.about_arch_prefix) + st.arch));
+        max_right = std::max(max_right, measure_line(fui, S10n.about_author));
+        int gh_lnk_x = measure_line(fui, S10n.about_github_prefix);
+        int gh_end = gh_lnk_x + (measure_line(flnk, S10n.about_github_link) - tx);
+        max_right = std::max(max_right, gh_end);
+        if (fui) DeleteObject(fui);
+        if (flnk) DeleteObject(flnk);
+        ReleaseDC(owner, hdc);
+        int needed_w = MulDiv(max_right + ScaleDpi(28, st.dpi), 96, static_cast<int>(st.dpi)) + 4;
+        st.client_w = std::max(384, needed_w);
     }
+    st.ok_w = (lang == ActiveLang::Ru || lang == ActiveLang::De) ? 88 : 76;
 
     RECT win_rc{0, 0, st.S(st.client_w), st.S(st.ftr_y + 54)};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
@@ -1828,9 +1966,14 @@ bool show_gather_options_dialog(HWND owner, UINT dpi, GatherOptionsConfig& cfg, 
     st.cfg = cfg;
 
     int opt_win_w = 556;
-    if (lang == ActiveLang::En) opt_win_w = 576;
-    else if (lang == ActiveLang::ZhTW) opt_win_w = 576;
-    else if (lang == ActiveLang::Ru) opt_win_w = 684;
+    if (lang == ActiveLang::En) opt_win_w = 584;
+    else if (lang == ActiveLang::ZhTW) opt_win_w = 580;
+    else if (lang == ActiveLang::Ru) opt_win_w = 704;
+    else if (lang == ActiveLang::Es || lang == ActiveLang::Pt) opt_win_w = 680;
+    else if (lang == ActiveLang::Fr) opt_win_w = 692;
+    else if (lang == ActiveLang::De) opt_win_w = 728;
+    else if (lang == ActiveLang::Ja || lang == ActiveLang::Ko) opt_win_w = 636;
+    st.final_client_w = opt_win_w;
     RECT win_rc{0, 0, st.S(opt_win_w), st.S(542)};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
     AdjustWindowRectEx(&win_rc, style, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);
@@ -1959,6 +2102,7 @@ struct PickStorageState {
     bool phone_had_error = false;
     bool tabs_sized = false;
     UINT passed_dpi = 96;
+    int client_w = 516;
 
     HFONT font_ui = nullptr;
     HBRUSH br_bg = nullptr;
@@ -2137,14 +2281,19 @@ void resize_picker_columns(HWND lv, ActiveLang lang, UINT dpi) {
     int c1 = usable * 17 / 100;
     int c2 = usable * 29 / 100;
     int c3_min = ScaleDpi(68, dpi);
-    if (lang == ActiveLang::ZhTW) {
-        c3_min = ScaleDpi(98, dpi);
+    if (lang == ActiveLang::ZhTW || lang == ActiveLang::Ja || lang == ActiveLang::Ko) {
+        c3_min = ScaleDpi(100, dpi);
         c2 = usable * 27 / 100;
     } else if (lang == ActiveLang::Ru) {
         c0 = usable * 38 / 100;
         c1 = usable * 14 / 100;
         c2 = usable * 29 / 100;
         c3_min = ScaleDpi(112, dpi);
+    } else if (lang == ActiveLang::Es || lang == ActiveLang::Pt || lang == ActiveLang::Fr || lang == ActiveLang::De) {
+        c0 = usable * 35 / 100;
+        c1 = usable * 15 / 100;
+        c2 = usable * 29 / 100;
+        c3_min = ScaleDpi(116, dpi);
     }
     int c3 = std::max(c3_min, usable - c0 - c1 - c2);
 
@@ -2419,6 +2568,14 @@ void layout_picker_tabs(PickStorageState* st) {
 
     const int w_local = std::max(st->S(64), measure_btn_text(st->h_tab_local, S10n.tab_local_pc) + lr_pad_phys * 2);
     const int w_phone = std::max(st->S(64), measure_btn_text(st->h_tab_phone, S10n.btn_phone_storage) + lr_pad_phys * 2);
+    const int need_w = MulDiv(pad_x * 2 + w_local + tab_gap + w_phone, 96, static_cast<int>(st->dpi)) + 4;
+    if (need_w > st->client_w) {
+        st->client_w = need_w;
+        RECT wr{0, 0, st->S(st->client_w), st->S(375)};
+        AdjustWindowRectEx(&wr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);
+        SetWindowPos(st->h_tab_local ? GetParent(st->h_tab_local) : nullptr, nullptr, 0, 0,
+                     wr.right - wr.left, wr.bottom - wr.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
 
     MoveWindow(st->h_tab_local, pad_x, tab_y, w_local, tab_h, TRUE);
     MoveWindow(st->h_tab_phone, pad_x + w_local + tab_gap, tab_y, w_phone, tab_h, TRUE);
@@ -2459,17 +2616,33 @@ LRESULT CALLBACK PickStorageWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->hover_tip.create(st->hinst, st->font_ui, st->dpi);
 
             const auto& S10n = get_strings(st->lang);
-            int W = 516;
+            int W = st->client_w;
             int ok_w = 76;
             int can_w = 76;
             if (st->lang == ActiveLang::En) {
-                W = 548; ok_w = 82; can_w = 88;
+                ok_w = 82; can_w = 88;
             } else if (st->lang == ActiveLang::ZhTW) {
-                W = 536; ok_w = 76; can_w = 76;
+                ok_w = 78; can_w = 78;
             } else if (st->lang == ActiveLang::Ru) {
-                W = 592; ok_w = 94; can_w = 112;
+                ok_w = 94; can_w = 112;
+            } else if (st->lang == ActiveLang::Es || st->lang == ActiveLang::Pt || st->lang == ActiveLang::Fr || st->lang == ActiveLang::De) {
+                ok_w = 96; can_w = 118;
+            } else if (st->lang == ActiveLang::Ja || st->lang == ActiveLang::Ko) {
+                ok_w = 88; can_w = 104;
             }
+            int ok_px  = measure_hwnd_text_px(hwnd, st->font_ui, S10n.btn_ok);
+            int can_px = measure_hwnd_text_px(hwnd, st->font_ui, S10n.btn_cancel);
+            if (ok_px > 0)  ok_w  = std::max(ok_w,  MulDiv(ok_px  + st->S(34), 96, static_cast<int>(st->dpi)));
+            if (can_px > 0) can_w = std::max(can_w, MulDiv(can_px + st->S(34), 96, static_cast<int>(st->dpi)));
             const int pad = 16;
+            int need_w_btns = MulDiv((ok_w + 8 + can_w + pad * 2), 96, static_cast<int>(st->dpi));
+            if (need_w_btns > W) {
+                W = need_w_btns;
+                st->client_w = W;
+                RECT wr{0, 0, st->S(W), st->S(375)};
+                AdjustWindowRectEx(&wr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);
+                SetWindowPos(hwnd, nullptr, 0, 0, wr.right - wr.left, wr.bottom - wr.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
             const int list_w = W - 2 * pad;
 
             auto mk_text_btn = [&](const wchar_t* txt, int x, int y, int w, int h, int id, DWORD extra = 0) -> HWND {
@@ -2969,6 +3142,9 @@ bool pick_storage_folder_dialog(HWND owner, UINT dpi, const std::wstring& title,
     if (lang == ActiveLang::En) dlg_w_base = 548;
     else if (lang == ActiveLang::ZhTW) dlg_w_base = 552;
     else if (lang == ActiveLang::Ru) dlg_w_base = 624;
+    else if (lang == ActiveLang::Es || lang == ActiveLang::Pt || lang == ActiveLang::Fr || lang == ActiveLang::De) dlg_w_base = 624;
+    else if (lang == ActiveLang::Ja || lang == ActiveLang::Ko) dlg_w_base = 572;
+    st.client_w = dlg_w_base;
     RECT win_rc{0, 0, st.S(dlg_w_base), st.S(375)};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
     AdjustWindowRectEx(&win_rc, style, FALSE, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST);

@@ -6,7 +6,7 @@
 
 namespace fg {
 
-constexpr const char* kVersionString = "0.2.1";
+constexpr const char* kVersionString = "0.2.2";
 constexpr const wchar_t* kAppNameZh  = L"文件归集器";
 constexpr const wchar_t* kAppNameEn  = L"FileGather";
 constexpr const wchar_t* kAuthorTag  = L"@bg2foa";
@@ -68,6 +68,12 @@ enum class UiLang {
     ZhTW = 1, // 繁體中文
     En   = 2, // English
     Ru   = 3, // Русский
+    Es   = 4, // Español
+    Pt   = 5, // Português
+    Fr   = 6, // Français
+    De   = 7, // Deutsch
+    Ja   = 8, // 日本語
+    Ko   = 9, // 한국어
 };
 
 struct GatherOptions {

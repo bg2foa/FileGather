@@ -12,7 +12,13 @@ enum class LangMode {
     ZhTW   = 1, // 繁體中文
     EnUS   = 2, // English
     RuRU   = 3, // Русский
-    System = 4, // 跟随系统 / Follow System
+    EsES   = 4, // Español
+    PtBR   = 5, // Português
+    FrFR   = 6, // Français
+    DeDE   = 7, // Deutsch
+    JaJP   = 8, // 日本語
+    KoKR   = 9, // 한국어
+    System = 10, // 跟随系统 / Follow System
 };
 
 enum class ActiveLang {
@@ -20,6 +26,12 @@ enum class ActiveLang {
     ZhTW = 1,
     En   = 2,
     Ru   = 3,
+    Es   = 4,
+    Pt   = 5,
+    Fr   = 6,
+    De   = 7,
+    Ja   = 8,
+    Ko   = 9,
 };
 
 struct LangMenuOption {
@@ -45,6 +57,12 @@ struct LangStrings {
     const wchar_t* lang_zh_tw;
     const wchar_t* lang_en_us;
     const wchar_t* lang_ru_ru;
+    const wchar_t* lang_es_es;
+    const wchar_t* lang_pt_br;
+    const wchar_t* lang_fr_fr;
+    const wchar_t* lang_de_de;
+    const wchar_t* lang_ja_jp;
+    const wchar_t* lang_ko_kr;
 
     // About dialog
     const wchar_t* about_title;
@@ -251,6 +269,18 @@ struct LangStrings {
     const wchar_t* btn_ok;
     const wchar_t* btn_cancel;
 };
+
+// Defined across i18n_zh_en_ru.cpp, i18n_eu.cpp, i18n_cjk.cpp
+extern const LangStrings kZhCNStrings;
+extern const LangStrings kZhTWStrings;
+extern const LangStrings kEnStrings;
+extern const LangStrings kRuStrings;
+extern const LangStrings kEsStrings;
+extern const LangStrings kPtStrings;
+extern const LangStrings kFrStrings;
+extern const LangStrings kDeStrings;
+extern const LangStrings kJaStrings;
+extern const LangStrings kKoStrings;
 
 LangMode load_lang_mode();
 void save_lang_mode(LangMode mode);

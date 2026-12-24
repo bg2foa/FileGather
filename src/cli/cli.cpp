@@ -1,6 +1,7 @@
 #include "cli.hpp"
 
 #include "../core/gather.hpp"
+#include "../core/i18n_core.hpp"
 #include "../core/types.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -103,6 +104,12 @@ bool parse_cli_lang(const std::wstring& s, UiLang& out) {
     if (l == L"zh-tw" || l == L"zh_tw" || l == L"zh-hk" || l == L"zh-mo" || l == L"zh-hant") { out = UiLang::ZhTW; return true; }
     if (l == L"en" || l == L"en-us" || l == L"en_us") { out = UiLang::En; return true; }
     if (l == L"ru" || l == L"ru-ru" || l == L"ru_ru") { out = UiLang::Ru; return true; }
+    if (l == L"es" || l == L"es-es" || l == L"es_es") { out = UiLang::Es; return true; }
+    if (l == L"pt" || l == L"pt-br" || l == L"pt_br" || l == L"pt-pt") { out = UiLang::Pt; return true; }
+    if (l == L"fr" || l == L"fr-fr" || l == L"fr_fr") { out = UiLang::Fr; return true; }
+    if (l == L"de" || l == L"de-de" || l == L"de_de") { out = UiLang::De; return true; }
+    if (l == L"ja" || l == L"ja-jp" || l == L"ja_jp") { out = UiLang::Ja; return true; }
+    if (l == L"ko" || l == L"ko-kr" || l == L"ko_kr") { out = UiLang::Ko; return true; }
     return false;
 }
 
@@ -117,6 +124,12 @@ UiLang detect_cli_lang() {
             return UiLang::ZhCN;
         }
         if (low == L"ru" || low.rfind(L"ru-", 0) == 0) return UiLang::Ru;
+        if (low == L"es" || low.rfind(L"es-", 0) == 0) return UiLang::Es;
+        if (low == L"pt" || low.rfind(L"pt-", 0) == 0) return UiLang::Pt;
+        if (low == L"fr" || low.rfind(L"fr-", 0) == 0) return UiLang::Fr;
+        if (low == L"de" || low.rfind(L"de-", 0) == 0) return UiLang::De;
+        if (low == L"ja" || low.rfind(L"ja-", 0) == 0) return UiLang::Ja;
+        if (low == L"ko" || low.rfind(L"ko-", 0) == 0) return UiLang::Ko;
         if (low == L"en" || low.rfind(L"en-", 0) == 0) return UiLang::En;
     }
     LANGID lid = GetUserDefaultUILanguage();
@@ -127,7 +140,13 @@ UiLang detect_cli_lang() {
         }
         return UiLang::ZhCN;
     }
-    if (PRIMARYLANGID(lid) == LANG_RUSSIAN) return UiLang::Ru;
+    if (PRIMARYLANGID(lid) == LANG_RUSSIAN)    return UiLang::Ru;
+    if (PRIMARYLANGID(lid) == LANG_SPANISH)    return UiLang::Es;
+    if (PRIMARYLANGID(lid) == LANG_PORTUGUESE) return UiLang::Pt;
+    if (PRIMARYLANGID(lid) == LANG_FRENCH)     return UiLang::Fr;
+    if (PRIMARYLANGID(lid) == LANG_GERMAN)     return UiLang::De;
+    if (PRIMARYLANGID(lid) == LANG_JAPANESE)   return UiLang::Ja;
+    if (PRIMARYLANGID(lid) == LANG_KOREAN)     return UiLang::Ko;
     return UiLang::En;
 }
 
@@ -169,7 +188,7 @@ void print_help(UiLang lang) {
             L"  --organize <mode>        存放結構: flat 平鋪（預設）| by-ext 按副檔名分子目錄\n"
             L"  --cleanup-empty          移動完成後清理來源子目錄中的空資料夾\n"
             L"  --skip-same-size         跳過目標目錄中已存在同名且同大小的檔案\n"
-            L"  --lang <locale>          介面語言: zh-CN|zh-TW|en-US|ru-RU\n"
+            L"  --lang <locale>          介面語言: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
             L"  -q, --quiet              簡潔輸出（僅輸出最終統計）\n"
             L"  --json                   以 JSON 格式輸出結果\n"
             L"\n"
@@ -178,7 +197,7 @@ void print_help(UiLang lang) {
             L"  -e, --ext <list>         副檔名清單，如 \".pdf,.docx\" 或 \"*.*\"\n"
             L"  --preset <type>          預設類型: image|video|audio|doc|archive|app|code|all\n"
             L"  --no-recursive           僅掃描目前資料夾（不含子資料夾）\n"
-            L"  --lang <locale>          介面語言: zh-CN|zh-TW|en-US|ru-RU\n"
+            L"  --lang <locale>          介面語言: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
             L"  --json                   以 JSON 格式輸出符合檔案清單\n"
         );
         return;
@@ -205,7 +224,7 @@ void print_help(UiLang lang) {
             L"  --organize <mode>        Layout: flat (default) | by-ext\n"
             L"  --cleanup-empty          Remove empty source subfolders after moving\n"
             L"  --skip-same-size         Skip existing files with identical name and size\n"
-            L"  --lang <locale>          Output language: zh-CN|zh-TW|en-US|ru-RU\n"
+            L"  --lang <locale>          Output language: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
             L"  -q, --quiet              Quiet output (final summary only)\n"
             L"  --json                   Output results as JSON\n"
             L"\n"
@@ -214,7 +233,7 @@ void print_help(UiLang lang) {
             L"  -e, --ext <list>         Extensions such as \".pdf,.docx\" or \"*.*\"\n"
             L"  --preset <type>          Preset: image|video|audio|doc|archive|app|code|all\n"
             L"  --no-recursive           Scan current folder only (exclude subfolders)\n"
-            L"  --lang <locale>          Output language: zh-CN|zh-TW|en-US|ru-RU\n"
+            L"  --lang <locale>          Output language: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
             L"  --json                   Output matched files list as JSON\n"
         );
         return;
@@ -241,7 +260,7 @@ void print_help(UiLang lang) {
             L"  --organize <mode>        Структура: flat (по умолч.) | by-ext по расширениям\n"
             L"  --cleanup-empty          Удалять пустые подпапки источника после перемещения\n"
             L"  --skip-same-size         Пропускать файлы с одинаковым именем и размером\n"
-            L"  --lang <locale>          Язык вывода: zh-CN|zh-TW|en-US|ru-RU\n"
+            L"  --lang <locale>          Язык вывода: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
             L"  -q, --quiet              Краткий вывод (только итоговая статистика)\n"
             L"  --json                   Вывод результата в формате JSON\n"
             L"\n"
@@ -250,8 +269,224 @@ void print_help(UiLang lang) {
             L"  -e, --ext <list>         Расширения, напр. \".pdf,.docx\" или \"*.*\"\n"
             L"  --preset <type>          Набор: image|video|audio|doc|archive|app|code|all\n"
             L"  --no-recursive           Сканировать только текущую папку (без подпапок)\n"
-            L"  --lang <locale>          Язык вывода: zh-CN|zh-TW|en-US|ru-RU\n"
+            L"  --lang <locale>          Язык вывода: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
             L"  --json                   Вывод списка найденных файлов в JSON\n"
+        );
+        return;
+    }
+    if (lang == UiLang::Es) {
+        cli_out(
+            L"FileGather " + ver + L" (GPLv3)\n"
+            L"Uso:\n"
+            L"  FileGather.exe                                      Iniciar interfaz gráfica (GUI)\n"
+            L"  FileGather.exe [source_dir]                         Abrir GUI con carpeta de origen\n"
+            L"  FileGather.exe gather -s <origen> -t <destino> -e <ext> [opciones]\n"
+            L"  FileGather.exe scan   -s <origen> [-e <ext>] [opciones]\n"
+            L"  FileGather.exe --version                            Mostrar versión y arquitectura\n"
+            L"  FileGather.exe --help                               Mostrar esta ayuda\n"
+            L"\n"
+            L"Opciones de gather:\n"
+            L"  -s, --source <dir>       Ruta de carpeta de origen (local o mtp://telefono/almacen)\n"
+            L"  -t, --target <dir>       Ruta de carpeta de destino (local o mtp://...)\n"
+            L"  -e, --ext <list>         Extensiones como \".jpg,.png\" o \"*.*\"\n"
+            L"  --preset <type>          Preajuste: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           Solo carpeta actual (sin subcarpetas)\n"
+            L"  --mode <move|copy>       Acción: move mover (predet.) | copy copiar\n"
+            L"  --conflict <policy>      Duplicados: rename (predet.) | skip | overwrite-newer | overwrite\n"
+            L"  --organize <mode>        Estructura: flat (predet.) | by-ext por extensión\n"
+            L"  --cleanup-empty          Limpiar subcarpetas vacías tras mover\n"
+            L"  --skip-same-size         Omitir archivos con mismo nombre y tamaño\n"
+            L"  --lang <locale>          Idioma: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  -q, --quiet              Salida resumida (solo totales)\n"
+            L"  --json                   Salida en formato JSON\n"
+            L"\n"
+            L"Opciones de scan:\n"
+            L"  -s, --source <dir>       Ruta de carpeta de origen (local o mtp://telefono/almacen)\n"
+            L"  -e, --ext <list>         Extensiones como \".pdf,.docx\" o \"*.*\"\n"
+            L"  --preset <type>          Preajuste: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           Solo carpeta actual (sin subcarpetas)\n"
+            L"  --lang <locale>          Idioma: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  --json                   Lista de archivos en formato JSON\n"
+        );
+        return;
+    }
+    if (lang == UiLang::Pt) {
+        cli_out(
+            L"FileGather " + ver + L" (GPLv3)\n"
+            L"Uso:\n"
+            L"  FileGather.exe                                      Iniciar interface gráfica (GUI)\n"
+            L"  FileGather.exe [source_dir]                         Abrir GUI com pasta de origem\n"
+            L"  FileGather.exe gather -s <origem> -t <destino> -e <ext> [opções]\n"
+            L"  FileGather.exe scan   -s <origem> [-e <ext>] [opções]\n"
+            L"  FileGather.exe --version                            Mostrar versão e arquitetura\n"
+            L"  FileGather.exe --help                               Mostrar esta ajuda\n"
+            L"\n"
+            L"Opções de gather:\n"
+            L"  -s, --source <dir>       Caminho da pasta de origem (local ou mtp://telefone/armazenamento)\n"
+            L"  -t, --target <dir>       Caminho da pasta de destino (local ou mtp://...)\n"
+            L"  -e, --ext <list>         Extensões como \".jpg,.png\" ou \"*.*\"\n"
+            L"  --preset <type>          Predefinição: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           Apenas pasta atual (sem subpastas)\n"
+            L"  --mode <move|copy>       Ação: move mover (padrão) | copy copiar\n"
+            L"  --conflict <policy>      Duplicados: rename (padrão) | skip | overwrite-newer | overwrite\n"
+            L"  --organize <mode>        Estrutura: flat (padrão) | by-ext por extensão\n"
+            L"  --cleanup-empty          Limpar subpastas vazias após mover\n"
+            L"  --skip-same-size         Ignorar arquivos com mesmo nome e tamanho\n"
+            L"  --lang <locale>          Idioma: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  -q, --quiet              Saída resumida (apenas totais)\n"
+            L"  --json                   Saída em formato JSON\n"
+            L"\n"
+            L"Opções de scan:\n"
+            L"  -s, --source <dir>       Caminho da pasta de origem (local ou mtp://telefone/armazenamento)\n"
+            L"  -e, --ext <list>         Extensões como \".pdf,.docx\" ou \"*.*\"\n"
+            L"  --preset <type>          Predefinição: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           Apenas pasta atual (sem subpastas)\n"
+            L"  --lang <locale>          Idioma: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  --json                   Lista de arquivos em formato JSON\n"
+        );
+        return;
+    }
+    if (lang == UiLang::Fr) {
+        cli_out(
+            L"FileGather " + ver + L" (GPLv3)\n"
+            L"Utilisation :\n"
+            L"  FileGather.exe                                      Lancer l'interface graphique (GUI)\n"
+            L"  FileGather.exe [source_dir]                         Ouvrir la GUI avec un dossier source\n"
+            L"  FileGather.exe gather -s <source> -t <cible> -e <ext> [options]\n"
+            L"  FileGather.exe scan   -s <source> [-e <ext>] [options]\n"
+            L"  FileGather.exe --version                            Afficher la version et l'architecture\n"
+            L"  FileGather.exe --help                               Afficher cette aide\n"
+            L"\n"
+            L"Options de gather :\n"
+            L"  -s, --source <dir>       Dossier source (chemin local ou mtp://telephone/stockage)\n"
+            L"  -t, --target <dir>       Dossier cible (local ou mtp://...)\n"
+            L"  -e, --ext <list>         Extensions telles que \".jpg,.png\" ou \"*.*\"\n"
+            L"  --preset <type>          Préréglage : image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           Dossier actuel uniquement (sans sous-dossiers)\n"
+            L"  --mode <move|copy>       Action : move déplacer (défaut) | copy copier\n"
+            L"  --conflict <policy>      Doublons : rename (défaut) | skip | overwrite-newer | overwrite\n"
+            L"  --organize <mode>        Structure : flat (défaut) | by-ext par extension\n"
+            L"  --cleanup-empty          Nettoyer les sous-dossiers vides après déplacement\n"
+            L"  --skip-same-size         Ignorer les fichiers de même nom et taille\n"
+            L"  --lang <locale>          Langue : zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  -q, --quiet              Sortie concise (totaux uniquement)\n"
+            L"  --json                   Sortie au format JSON\n"
+            L"\n"
+            L"Options de scan :\n"
+            L"  -s, --source <dir>       Dossier source (chemin local ou mtp://telephone/stockage)\n"
+            L"  -e, --ext <list>         Extensions telles que \".pdf,.docx\" ou \"*.*\"\n"
+            L"  --preset <type>          Préréglage : image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           Dossier actuel uniquement (sans sous-dossiers)\n"
+            L"  --lang <locale>          Langue : zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  --json                   Liste des fichiers au format JSON\n"
+        );
+        return;
+    }
+    if (lang == UiLang::De) {
+        cli_out(
+            L"FileGather " + ver + L" (GPLv3)\n"
+            L"Verwendung:\n"
+            L"  FileGather.exe                                      Grafische Oberfläche (GUI) starten\n"
+            L"  FileGather.exe [source_dir]                         GUI mit Quellordner öffnen\n"
+            L"  FileGather.exe gather -s <Quelle> -t <Ziel> -e <Endung> [Optionen]\n"
+            L"  FileGather.exe scan   -s <Quelle> [-e <Endung>] [Optionen]\n"
+            L"  FileGather.exe --version                            Version und Architektur anzeigen\n"
+            L"  FileGather.exe --help                               Diese Hilfe anzeigen\n"
+            L"\n"
+            L"gather-Optionen:\n"
+            L"  -s, --source <dir>       Quellordner (lokal oder mtp://telefon/speicher)\n"
+            L"  -t, --target <dir>       Zielordner (lokal oder mtp://...)\n"
+            L"  -e, --ext <list>         Erweiterungen wie \".jpg,.png\" oder \"*.*\"\n"
+            L"  --preset <type>          Voreinstellung: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           Nur aktueller Ordner (ohne Unterordner)\n"
+            L"  --mode <move|copy>       Aktion: move verschieben (Standard) | copy kopieren\n"
+            L"  --conflict <policy>      Duplikate: rename (Standard) | skip | overwrite-newer | overwrite\n"
+            L"  --organize <mode>        Struktur: flat (Standard) | by-ext nach Erweiterung\n"
+            L"  --cleanup-empty          Leere Unterordner nach Verschieben entfernen\n"
+            L"  --skip-same-size         Dateien mit gleichem Namen und Größe überspringen\n"
+            L"  --lang <locale>          Sprache: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  -q, --quiet              Kurzausgabe (nur Zusammenfassung)\n"
+            L"  --json                   Ausgabe im JSON-Format\n"
+            L"\n"
+            L"scan-Optionen:\n"
+            L"  -s, --source <dir>       Quellordner (lokal oder mtp://telefon/speicher)\n"
+            L"  -e, --ext <list>         Erweiterungen wie \".pdf,.docx\" oder \"*.*\"\n"
+            L"  --preset <type>          Voreinstellung: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           Nur aktueller Ordner (ohne Unterordner)\n"
+            L"  --lang <locale>          Sprache: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  --json                   Dateiliste im JSON-Format\n"
+        );
+        return;
+    }
+    if (lang == UiLang::Ja) {
+        cli_out(
+            L"FileGather " + ver + L" (GPLv3)\n"
+            L"使用方法:\n"
+            L"  FileGather.exe                                      グラフィカル画面 (GUI) を起動\n"
+            L"  FileGather.exe [source_dir]                         ソースフォルダーを指定して GUI を開く\n"
+            L"  FileGather.exe gather -s <ソース> -t <ターゲット> -e <拡張子> [オプション]\n"
+            L"  FileGather.exe scan   -s <ソース> [-e <拡張子>] [オプション]\n"
+            L"  FileGather.exe --version                            バージョンとアーキテクチャを表示\n"
+            L"  FileGather.exe --help                               このヘルプを表示\n"
+            L"\n"
+            L"gather オプション:\n"
+            L"  -s, --source <dir>       ソースフォルダーパス（ローカルまたは mtp://端末/ストレージ）\n"
+            L"  -t, --target <dir>       ターゲットフォルダーパス（ソースと同一可）\n"
+            L"  -e, --ext <list>         拡張子リスト（例: \".jpg,.png\" または \"*.*\"）\n"
+            L"  --preset <type>          プリセット: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           現在のフォルダーのみ（サブフォルダー除外）\n"
+            L"  --mode <move|copy>       操作: move 移動（既定）| copy コピー\n"
+            L"  --conflict <policy>      重複処理: rename（既定）| skip | overwrite-newer | overwrite\n"
+            L"  --organize <mode>        保存形式: flat（既定）| by-ext 拡張子別\n"
+            L"  --cleanup-empty          移動後にソースの空サブフォルダーを削除\n"
+            L"  --skip-same-size         同名同サイズの既存ファイルをスキップ\n"
+            L"  --lang <locale>          出力言語: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  -q, --quiet              簡易出力（最終集計のみ）\n"
+            L"  --json                   JSON 形式で出力\n"
+            L"\n"
+            L"scan オプション:\n"
+            L"  -s, --source <dir>       ソースフォルダーパス（ローカルまたは mtp://端末/ストレージ）\n"
+            L"  -e, --ext <list>         拡張子リスト（例: \".pdf,.docx\" または \"*.*\"）\n"
+            L"  --preset <type>          プリセット: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           現在のフォルダーのみ（サブフォルダー除外）\n"
+            L"  --lang <locale>          出力言語: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  --json                   一致ファイル一覧を JSON で出力\n"
+        );
+        return;
+    }
+    if (lang == UiLang::Ko) {
+        cli_out(
+            L"FileGather " + ver + L" (GPLv3)\n"
+            L"사용법:\n"
+            L"  FileGather.exe                                      그래픽 인터페이스(GUI) 실행\n"
+            L"  FileGather.exe [source_dir]                         원본 폴더를 지정하여 GUI 열기\n"
+            L"  FileGather.exe gather -s <원본> -t <대상> -e <확장자> [옵션]\n"
+            L"  FileGather.exe scan   -s <원본> [-e <확장자>] [옵션]\n"
+            L"  FileGather.exe --version                            버전 및 아키텍처 표시\n"
+            L"  FileGather.exe --help                               이 도움말 표시\n"
+            L"\n"
+            L"gather 옵션:\n"
+            L"  -s, --source <dir>       원본 폴더 경로 (로컬 또는 mtp://휴대폰/저장소)\n"
+            L"  -t, --target <dir>       대상 폴더 경로 (원본과 동일 가능)\n"
+            L"  -e, --ext <list>         확장자 목록 (예: \".jpg,.png\" 또는 \"*.*\")\n"
+            L"  --preset <type>          기본 제공: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           현재 폴더만 검색 (하위 폴더 제외)\n"
+            L"  --mode <move|copy>       작업: move 이동(기본) | copy 복사\n"
+            L"  --conflict <policy>      중복 처리: rename(기본) | skip | overwrite-newer | overwrite\n"
+            L"  --organize <mode>        저장 구조: flat(기본) | by-ext 확장자별\n"
+            L"  --cleanup-empty          이동 후 원본의 빈 하위 폴더 정리\n"
+            L"  --skip-same-size         이름과 크기가 같은 기존 파일 건너뛰기\n"
+            L"  --lang <locale>          출력 언어: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  -q, --quiet              간단 출력 (최종 통계만 표시)\n"
+            L"  --json                   JSON 형식으로 출력\n"
+            L"\n"
+            L"scan 옵션:\n"
+            L"  -s, --source <dir>       원본 폴더 경로 (로컬 또는 mtp://휴대폰/저장소)\n"
+            L"  -e, --ext <list>         확장자 목록 (예: \".pdf,.docx\" 또는 \"*.*\")\n"
+            L"  --preset <type>          기본 제공: image|video|audio|doc|archive|app|code|all\n"
+            L"  --no-recursive           현재 폴더만 검색 (하위 폴더 제외)\n"
+            L"  --lang <locale>          출력 언어: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
+            L"  --json                   일치 파일 목록을 JSON으로 출력\n"
         );
         return;
     }
@@ -276,7 +511,7 @@ void print_help(UiLang lang) {
         L"  --organize <mode>        存放结构: flat 平铺（默认）| by-ext 按扩展名分子目录\n"
         L"  --cleanup-empty          移动完成后清理来源子目录中的空文件夹\n"
         L"  --skip-same-size         跳过目标目录中已存在同名且同大小的文件\n"
-        L"  --lang <locale>          输出语言: zh-CN|zh-TW|en-US|ru-RU\n"
+        L"  --lang <locale>          输出语言: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
         L"  -q, --quiet              简洁输出（仅输出最终统计）\n"
         L"  --json                   以 JSON 格式输出结果\n"
         L"\n"
@@ -285,7 +520,7 @@ void print_help(UiLang lang) {
         L"  -e, --ext <list>         扩展名列表，如 \".pdf,.docx\" 或 \"*.*\"\n"
         L"  --preset <type>          预设类型: image|video|audio|doc|archive|app|code|all\n"
         L"  --no-recursive           仅扫描当前文件夹（不含子文件夹）\n"
-        L"  --lang <locale>          输出语言: zh-CN|zh-TW|en-US|ru-RU\n"
+        L"  --lang <locale>          输出语言: zh-CN|zh-TW|en-US|ru-RU|es-ES|pt-BR|fr-FR|de-DE|ja-JP|ko-KR\n"
         L"  --json                   以 JSON 格式输出匹配文件列表\n"
     );
 }
@@ -437,6 +672,54 @@ int run_gather_cli(int argc, wchar_t** argv) {
                     + to_wstr(res.cleaned_empty_dirs) + L", ошибок " + to_wstr(res.failed_count)
                     + L" (" + format_size_human(res.total_bytes_processed) + L")\n");
             break;
+        case UiLang::Es:
+            cli_out(L"Completado: "
+                    + std::wstring(opt.action == GatherAction::Move ? L"movidos " : L"copiados ")
+                    + to_wstr(res.moved_count + res.copied_count) + L" archivo(s), omitidos "
+                    + to_wstr(res.skipped_same_dir + res.skipped_duplicate) + L", carpetas limpias "
+                    + to_wstr(res.cleaned_empty_dirs) + L", errores " + to_wstr(res.failed_count)
+                    + L" (" + format_size_human(res.total_bytes_processed) + L")\n");
+            break;
+        case UiLang::Pt:
+            cli_out(L"Concluído: "
+                    + std::wstring(opt.action == GatherAction::Move ? L"movidos " : L"copiados ")
+                    + to_wstr(res.moved_count + res.copied_count) + L" arquivo(s), ignorados "
+                    + to_wstr(res.skipped_same_dir + res.skipped_duplicate) + L", pastas limpas "
+                    + to_wstr(res.cleaned_empty_dirs) + L", falhas " + to_wstr(res.failed_count)
+                    + L" (" + format_size_human(res.total_bytes_processed) + L")\n");
+            break;
+        case UiLang::Fr:
+            cli_out(L"Terminé : "
+                    + std::wstring(opt.action == GatherAction::Move ? L"déplacés " : L"copiés ")
+                    + to_wstr(res.moved_count + res.copied_count) + L" fichier(s), ignorés "
+                    + to_wstr(res.skipped_same_dir + res.skipped_duplicate) + L", dossiers nettoyés "
+                    + to_wstr(res.cleaned_empty_dirs) + L", échecs " + to_wstr(res.failed_count)
+                    + L" (" + format_size_human(res.total_bytes_processed) + L")\n");
+            break;
+        case UiLang::De:
+            cli_out(L"Abgeschlossen: "
+                    + std::wstring(opt.action == GatherAction::Move ? L"verschoben " : L"kopiert ")
+                    + to_wstr(res.moved_count + res.copied_count) + L" Datei(en), übersprungen "
+                    + to_wstr(res.skipped_same_dir + res.skipped_duplicate) + L", bereinigte Ordner "
+                    + to_wstr(res.cleaned_empty_dirs) + L", Fehler " + to_wstr(res.failed_count)
+                    + L" (" + format_size_human(res.total_bytes_processed) + L")\n");
+            break;
+        case UiLang::Ja:
+            cli_out(L"完了: "
+                    + std::wstring(opt.action == GatherAction::Move ? L"移動 " : L"コピー ")
+                    + to_wstr(res.moved_count + res.copied_count) + L" 件、スキップ "
+                    + to_wstr(res.skipped_same_dir + res.skipped_duplicate) + L" 件、空フォルダー削除 "
+                    + to_wstr(res.cleaned_empty_dirs) + L" 件、失敗 " + to_wstr(res.failed_count)
+                    + L" 件 (" + format_size_human(res.total_bytes_processed) + L")\n");
+            break;
+        case UiLang::Ko:
+            cli_out(L"완료: "
+                    + std::wstring(opt.action == GatherAction::Move ? L"이동 " : L"복사 ")
+                    + to_wstr(res.moved_count + res.copied_count) + L"개, 건너뜀 "
+                    + to_wstr(res.skipped_same_dir + res.skipped_duplicate) + L"개, 빈 폴더 정리 "
+                    + to_wstr(res.cleaned_empty_dirs) + L"개, 실패 " + to_wstr(res.failed_count)
+                    + L"개 (" + format_size_human(res.total_bytes_processed) + L")\n");
+            break;
         case UiLang::ZhCN:
         default:
             cli_out(L"归集完成 / Done: "
@@ -531,6 +814,36 @@ int run_scan_cli(int argc, wchar_t** argv) {
                     + L" файл(ов), найдено " + to_wstr(sum.matched_total) + L" ("
                     + format_size_human(sum.matched_bytes) + L")\n");
             break;
+        case UiLang::Es:
+            cli_out(L"Análisis completado: revisados " + to_wstr(sum.scanned_total)
+                    + L" archivo(s), coincidentes " + to_wstr(sum.matched_total) + L" ("
+                    + format_size_human(sum.matched_bytes) + L")\n");
+            break;
+        case UiLang::Pt:
+            cli_out(L"Verificação concluída: analisados " + to_wstr(sum.scanned_total)
+                    + L" arquivo(s), correspondentes " + to_wstr(sum.matched_total) + L" ("
+                    + format_size_human(sum.matched_bytes) + L")\n");
+            break;
+        case UiLang::Fr:
+            cli_out(L"Analyse terminée : " + to_wstr(sum.scanned_total)
+                    + L" fichier(s) analysé(s), " + to_wstr(sum.matched_total) + L" correspondant(s) ("
+                    + format_size_human(sum.matched_bytes) + L")\n");
+            break;
+        case UiLang::De:
+            cli_out(L"Suche abgeschlossen: " + to_wstr(sum.scanned_total)
+                    + L" Datei(en) geprüft, " + to_wstr(sum.matched_total) + L" Treffer ("
+                    + format_size_human(sum.matched_bytes) + L")\n");
+            break;
+        case UiLang::Ja:
+            cli_out(L"スキャン完了: " + to_wstr(sum.scanned_total)
+                    + L" 件中 " + to_wstr(sum.matched_total) + L" 件一致 ("
+                    + format_size_human(sum.matched_bytes) + L")\n");
+            break;
+        case UiLang::Ko:
+            cli_out(L"검색 완료: 파일 " + to_wstr(sum.scanned_total)
+                    + L"개 중 " + to_wstr(sum.matched_total) + L"개 일치 ("
+                    + format_size_human(sum.matched_bytes) + L")\n");
+            break;
         case UiLang::ZhCN:
         default:
             cli_out(L"扫描完成 / Scan complete: 扫描 " + to_wstr(sum.scanned_total)
@@ -560,14 +873,14 @@ int try_run_cli(int argc, wchar_t** argv) {
         const wchar_t* arch = L"x86 (32-bit)";
 #endif
 #ifdef FG_PORTABLE
-        const wchar_t* ed = (lang == UiLang::Ru) ? L"Портативная" : (lang == UiLang::ZhTW ? L"可攜版" : (lang == UiLang::ZhCN ? L"免安装版" : L"Portable"));
+        const wchar_t* ed = tr10(lang, L"免安装版", L"可攜版", L"Portable", L"Портативная",
+                                  L"Portátil", L"Portátil", L"Portable", L"Portabel", L"ポータブル版", L"포터블 버전");
 #else
-        const wchar_t* ed = (lang == UiLang::Ru) ? L"Установленная" : (lang == UiLang::ZhTW ? L"安裝版" : (lang == UiLang::ZhCN ? L"安装版" : L"Installed"));
+        const wchar_t* ed = tr10(lang, L"安装版", L"安裝版", L"Installed", L"Установленная",
+                                  L"Instalada", L"Instalada", L"Installée", L"Installiert", L"インストール版", L"설치 버전");
 #endif
-        const wchar_t* name = (lang == UiLang::ZhTW) ? L"檔案歸集器 (FileGather)"
-                            : (lang == UiLang::Ru)   ? L"FileGather"
-                            : (lang == UiLang::En)   ? L"FileGather"
-                                                     : L"文件归集器 (FileGather)";
+        const wchar_t* name = tr10(lang, L"文件归集器 (FileGather)", L"檔案歸集器 (FileGather)", L"FileGather", L"FileGather",
+                                    L"FileGather", L"FileGather", L"FileGather", L"FileGather", L"FileGather", L"FileGather");
         cli_out(std::wstring(name) + L" " + u8w(kVersionString)
                 + L" | " + arch + L" | " + ed + L" | GPLv3\n");
         return 0;

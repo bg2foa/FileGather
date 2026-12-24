@@ -60,10 +60,58 @@ const UninstallStrings& get_uninstall_strings(SetupLang lang) {
         L"Удаление завершено",
         L"Программа FileGather успешно удалена.",
     };
+    static const UninstallStrings kEs = {
+        L"Desinstalar FileGather",
+        L"¿Seguro que desea desinstalar FileGather de este equipo?\n\n"
+        L"Se eliminarán los archivos del programa, el menú contextual de carpetas y los accesos directos (no se borrarán sus archivos recopilados).",
+        L"Desinstalación completada",
+        L"FileGather se ha desinstalado correctamente.",
+    };
+    static const UninstallStrings kPt = {
+        L"Desinstalar FileGather",
+        L"Tem certeza de que deseja desinstalar o FileGather deste computador?\n\n"
+        L"Serão removidos os arquivos do programa, o menu de contexto de pastas e os atalhos (seus arquivos coletados não serão excluídos).",
+        L"Desinstalação concluída",
+        L"O FileGather foi desinstalado com sucesso.",
+    };
+    static const UninstallStrings kFr = {
+        L"Désinstaller FileGather",
+        L"Voulez-vous vraiment désinstaller FileGather de cet ordinateur ?\n\n"
+        L"Les fichiers du programme, le menu contextuel des dossiers et les raccourcis seront supprimés (vos fichiers collectés seront conservés).",
+        L"Désinstallation terminée",
+        L"FileGather a été désinstallé avec succès.",
+    };
+    static const UninstallStrings kDe = {
+        L"FileGather deinstallieren",
+        L"Möchten Sie FileGather wirklich von diesem Computer deinstallieren?\n\n"
+        L"Programmdateien, Ordner-Kontextmenü und Verknüpfungen werden entfernt (Ihre gesammelten Dateien bleiben erhalten).",
+        L"Deinstallation abgeschlossen",
+        L"FileGather wurde erfolgreich deinstalliert.",
+    };
+    static const UninstallStrings kJa = {
+        L"FileGather のアンインストール",
+        L"このコンピューターから FileGather をアンインストールしますか？\n\n"
+        L"プログラムファイル、フォルダー右クリックメニュー、ショートカットを削除します（整理済みのファイルは削除されません）。",
+        L"アンインストール完了",
+        L"FileGather のアンインストールが完了しました。",
+    };
+    static const UninstallStrings kKo = {
+        L"FileGather 제거",
+        L"이 컴퓨터에서 FileGather를 제거하시겠습니까?\n\n"
+        L"프로그램 파일, 폴더 우클릭 메뉴 및 바로 가기가 제거됩니다(수집된 파일은 삭제되지 않습니다).",
+        L"제거 완료",
+        L"FileGather가 성공적으로 제거되었습니다.",
+    };
     switch (lang) {
         case SetupLang::ZhTW: return kZhTW;
         case SetupLang::En:   return kEn;
         case SetupLang::Ru:   return kRu;
+        case SetupLang::Es:   return kEs;
+        case SetupLang::Pt:   return kPt;
+        case SetupLang::Fr:   return kFr;
+        case SetupLang::De:   return kDe;
+        case SetupLang::Ja:   return kJa;
+        case SetupLang::Ko:   return kKo;
         case SetupLang::ZhCN:
         default:              return kZhCN;
     }
@@ -187,7 +235,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     // 2. Remove Start Menu & Desktop shortcuts across all localized names
     const wchar_t* app_lnks[] = { L"文件归集器.lnk", L"檔案歸集器.lnk", L"FileGather.lnk" };
-    const wchar_t* uninst_lnks[] = { L"卸载 文件归集器.lnk", L"解除安裝 檔案歸集器.lnk", L"Uninstall FileGather.lnk" };
+    const wchar_t* uninst_lnks[] = {
+        L"卸载 文件归集器.lnk",
+        L"解除安裝 檔案歸集器.lnk",
+        L"Uninstall FileGather.lnk",
+        L"Удалить FileGather.lnk",
+        L"Desinstalar FileGather.lnk",
+        L"Désinstaller FileGather.lnk",
+        L"FileGather deinstallieren.lnk",
+        L"FileGather のアンインストール.lnk",
+        L"FileGather 제거.lnk",
+    };
     std::wstring prog_menu = get_known_folder(FOLDERID_CommonPrograms);
     if (!prog_menu.empty()) {
         std::wstring sm_dir = prog_menu + L"\\FileGather";

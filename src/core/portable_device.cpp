@@ -1,5 +1,6 @@
 #include "portable_device.hpp"
 #include "gather.hpp"
+#include "i18n_core.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -30,20 +31,6 @@ namespace {
 
 constexpr const wchar_t* kPortablePrefix = L"mtp://";
 constexpr const wchar_t* kGuidThisPcParsing = L"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
-
-const wchar_t* tr4(UiLang lang,
-                   const wchar_t* zh_cn,
-                   const wchar_t* zh_tw,
-                   const wchar_t* en,
-                   const wchar_t* ru) {
-    switch (lang) {
-        case UiLang::ZhTW: return zh_tw;
-        case UiLang::En:   return en;
-        case UiLang::Ru:   return ru;
-        case UiLang::ZhCN:
-        default:           return zh_cn;
-    }
-}
 
 // Fallback CLSIDs / IIDs in case older WinSDK headers omit any (already verified on Windows 10/11 & LLVM-MinGW)
 // Note: portabledeviceapi.h & portabledevicetypes.h in LLVM-MinGW already define these CLSIDs.
@@ -390,7 +377,9 @@ struct WpdDeviceSession {
                     }
                 }
                 if (sname.empty()) {
-                    sname = tr4(ui_lang, L"手机存储", L"手機儲存空間", L"Internal Storage", L"Память телефона");
+                    sname = tr10(ui_lang, L"手机存储", L"手機儲存空間", L"Internal Storage", L"Память телефона",
+                                  L"Almacenamiento interno", L"Armazenamento interno", L"Stockage interne",
+                                  L"Interner Speicher", L"内部ストレージ", L"내부 저장소");
                 }
 
                 PortableStorageInfo info;
@@ -430,7 +419,9 @@ struct WpdDeviceSession {
                 ULONG fb_cnt = 0;
                 if (SUCCEEDED(fb_enum->Next(8, fb_ids, &fb_cnt)) && fb_cnt > 0) {
                     std::wstring child_root_id = WPD_DEVICE_OBJECT_ID;
-                    std::wstring child_root_name = tr4(ui_lang, L"手机存储", L"手機儲存空間", L"Phone Storage", L"Память телефона");
+                    std::wstring child_root_name = tr10(ui_lang, L"手机存储", L"手機儲存空間", L"Phone Storage", L"Память телефона",
+                                                        L"Almacenamiento del teléfono", L"Armazenamento do telefone", L"Stockage du téléphone",
+                                                        L"Telefonspeicher", L"端末ストレージ", L"휴대폰 저장소");
                     bool found_named_storage_folder = false;
 
                     // If there is a single storage folder child (e.g. iPhone "Internal Storage"), bind directly to its object ID
@@ -818,48 +809,14 @@ bool list_children_raw_locked(WpdDeviceSession& sess,
             info.modified_time = mtime;
             info.modified_str = mtime > 0 ? format_filetime_local(mtime) : L"";
 
-            if (is_dir) {
-                info.size_str = L"<DIR>";
-                info.type_str = tr4(ui_lang, L"文件夹", L"資料夾", L"Folder", L"Папка");
-            } else {
+            if (!is_dir) {
                 ULONGLONG sz = 0;
                 vals->GetUnsignedLargeIntegerValue(WPD_OBJECT_SIZE, &sz);
                 info.file_size = static_cast<uint64_t>(sz);
-                info.size_str = format_size_human(info.file_size);
                 info.ext_clean = get_file_extension_clean(display_name);
-                if (ui_lang == UiLang::En) {
-                    if (info.ext_clean.empty()) {
-                        info.type_str = L"File";
-                    } else {
-                        std::wstring up = to_lower_ascii(info.ext_clean);
-                        for (auto& ch : up) {
-                            if (ch >= L'a' && ch <= L'z') ch = static_cast<wchar_t>(ch - L'a' + L'A');
-                        }
-                        info.type_str = up + L" File";
-                    }
-                } else if (ui_lang == UiLang::Ru) {
-                    if (info.ext_clean.empty()) {
-                        info.type_str = L"Файл";
-                    } else {
-                        std::wstring up = to_lower_ascii(info.ext_clean);
-                        for (auto& ch : up) {
-                            if (ch >= L'a' && ch <= L'z') ch = static_cast<wchar_t>(ch - L'a' + L'A');
-                        }
-                        info.type_str = up + L" файл";
-                    }
-                } else {
-                    const wchar_t* file_word = (ui_lang == UiLang::ZhTW) ? L"檔案" : L"文件";
-                    if (info.ext_clean.empty()) {
-                        info.type_str = file_word;
-                    } else {
-                        std::wstring up = to_lower_ascii(info.ext_clean);
-                        for (auto& ch : up) {
-                            if (ch >= L'a' && ch <= L'z') ch = static_cast<wchar_t>(ch - L'a' + L'A');
-                        }
-                        info.type_str = up + L" " + file_word;
-                    }
-                }
             }
+            info.size_str = is_dir ? L"<DIR>" : format_size_human(info.file_size);
+            info.type_str = format_entry_type_label(ui_lang, is_dir, info.ext_clean);
             out_entries.push_back(std::move(info));
         }
     }
@@ -1697,7 +1654,9 @@ Status portable_list_entries(const std::wstring& dir_path,
             info.is_dir = true;
             info.size_str = L"<PHONE>";
             info.modified_str = L"";
-            info.type_str = tr4(ui_lang, L"手机设备", L"手機裝置", L"Phone Device", L"Телефон");
+            info.type_str = tr10(ui_lang, L"手机设备", L"手機裝置", L"Phone Device", L"Телефон",
+                                  L"Dispositivo móvil", L"Dispositivo móvel", L"Appareil mobile",
+                                  L"Mobilgerät", L"モバイル端末", L"휴대폰 기기");
             out_entries.push_back(std::move(info));
         }
         return Status::OK();
@@ -1728,7 +1687,9 @@ Status portable_list_entries(const std::wstring& dir_path,
             } else {
                 info.size_str = L"<DIR>";
             }
-            info.type_str = tr4(ui_lang, L"手机存储", L"手機儲存空間", L"Phone Storage", L"Память телефона");
+            info.type_str = tr10(ui_lang, L"手机存储", L"手機儲存空間", L"Phone Storage", L"Память телефона",
+                                  L"Almacenamiento del teléfono", L"Armazenamento do telefone", L"Stockage du téléphone",
+                                  L"Telefonspeicher", L"端末ストレージ", L"휴대폰 저장소");
             out_entries.push_back(std::move(info));
         }
         return Status::OK();

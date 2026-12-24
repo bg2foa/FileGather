@@ -236,10 +236,232 @@ const SetupStrings& get_setup_strings(SetupLang lang) {
         L"Удалить FileGather.lnk",
         L"Удаление FileGather",
     };
+    static const SetupStrings kEs = {
+        L"Instalación de FileGather",
+        L"Instalar FileGather",
+        L" — instalador",
+        L"Ubicación de instalación",
+        L"Examinar...",
+        L"Opciones adicionales",
+        L"Añadir menú contextual de carpetas (abrir como origen)",
+        L"Crear acceso directo en el menú Inicio",
+        L"Crear acceso directo en el escritorio",
+        L"Iniciar FileGather al terminar la instalación",
+        L"Listo. Haga clic en Instalar para comenzar.",
+        L"Cancelar",
+        L"Instalar",
+        L"Aceptar",
+        L"Cerrar e instalar",
+        L"Salir",
+        L"Aviso",
+        L"Especifique una carpeta de instalación válida.",
+        L"Esta versión ya está instalada. El instalador se cerrará.",
+        L"Ya hay instalada una versión más reciente. El instalador se cerrará.",
+        L"FileGather está en ejecución. ¿Desea cerrarlo y continuar?",
+        L"Seleccionar carpeta de instalación de FileGather",
+        L"Extrayendo archivos en ",
+        L"Registrador de desinstalación y accesos directos...",
+        L"Registrando menú contextual de carpetas (HKLM)...",
+        L"¡Instalación completada!",
+        L"Error de instalación. Verifique los permisos de la carpeta.",
+        L"Error de instalación. Asegúrese de tener permisos de administrador y que la carpeta sea escribible.",
+        L"Error de instalación",
+        L"Abrir con FileGather como carpeta de origen",
+        L"FileGather.lnk",
+        L"FileGather - Recolector de archivos",
+        L"Desinstalar FileGather.lnk",
+        L"Desinstalar FileGather",
+    };
+    static const SetupStrings kPt = {
+        L"Instalação do FileGather",
+        L"Instalar FileGather",
+        L" — instalador",
+        L"Local de instalação",
+        L"Procurar...",
+        L"Opções adicionais",
+        L"Adicionar menu de contexto de pastas (abrir como origem)",
+        L"Criar atalho no menu Iniciar",
+        L"Criar atalho na área de trabalho",
+        L"Iniciar o FileGather após a instalação",
+        L"Pronto. Clique em Instalar para começar.",
+        L"Cancelar",
+        L"Instalar",
+        L"OK",
+        L"Fechar e instalar",
+        L"Sair",
+        L"Aviso",
+        L"Especifique um local de instalação válido.",
+        L"Esta versão já está instalada. O instalador será encerrado.",
+        L"Uma versão mais recente já está instalada. O instalador será encerrado.",
+        L"O FileGather está em execução. Deseja fechar e continuar?",
+        L"Selecionar local de instalação do FileGather",
+        L"Extraindo arquivos para ",
+        L"Registrando desinstalador e atalhos...",
+        L"Registrando menu de contexto de pastas (HKLM)...",
+        L"Instalação concluída!",
+        L"Falha na instalação. Verifique as permissões da pasta.",
+        L"Falha na instalação. Verifique os privilégios de administrador e as permissões de gravação.",
+        L"Falha na instalação",
+        L"Abrir com FileGather como pasta de origem",
+        L"FileGather.lnk",
+        L"FileGather - Coletor de arquivos",
+        L"Desinstalar FileGather.lnk",
+        L"Desinstalar FileGather",
+    };
+    static const SetupStrings kFr = {
+        L"Installation de FileGather",
+        L"Installer FileGather",
+        L" — installateur",
+        L"Emplacement d'installation",
+        L"Parcourir...",
+        L"Options supplémentaires",
+        L"Ajouter le menu contextuel des dossiers (ouvrir comme source)",
+        L"Créer un raccourci dans le menu Démarrer",
+        L"Créer un raccourci sur le Bureau",
+        L"Lancer FileGather après l'installation",
+        L"Prêt. Cliquez sur Installer pour commencer.",
+        L"Annuler",
+        L"Installer",
+        L"OK",
+        L"Fermer et installer",
+        L"Quitter",
+        L"Avis",
+        L"Veuillez indiquer un dossier d'installation valide.",
+        L"Cette version est déjà installée. L'installateur va se fermer.",
+        L"Une version plus récente est déjà installée. L'installateur va se fermer.",
+        L"FileGather est en cours d'exécution. Fermer et continuer l'installation ?",
+        L"Choisir le dossier d'installation de FileGather",
+        L"Extraction des fichiers vers ",
+        L"Enregistrement de la désinstallation et des raccourcis...",
+        L"Enregistrement du menu contextuel (HKLM)...",
+        L"Installation terminée !",
+        L"Échec de l'installation. Vérifiez les droits sur le dossier.",
+        L"Échec de l'installation. Vérifiez les privilèges administrateur et les droits d'écriture.",
+        L"Échec de l'installation",
+        L"Ouvrir avec FileGather comme dossier source",
+        L"FileGather.lnk",
+        L"FileGather - Collecteur de fichiers",
+        L"Désinstaller FileGather.lnk",
+        L"Désinstaller FileGather",
+    };
+    static const SetupStrings kDe = {
+        L"FileGather-Setup",
+        L"FileGather installieren",
+        L" · Installer",
+        L"Installationsordner",
+        L"Durchsuchen...",
+        L"Weitere Optionen",
+        L"Ordner-Kontextmenü hinzufügen (als Quelle öffnen)",
+        L"Startmenü-Verknüpfung erstellen",
+        L"Desktop-Verknüpfung erstellen",
+        L"FileGather nach der Installation starten",
+        L"Bereit. Klicken Sie auf Installieren.",
+        L"Abbrechen",
+        L"Installieren",
+        L"OK",
+        L"Schließen und installieren",
+        L"Beenden",
+        L"Hinweis",
+        L"Bitte einen gültigen Installationsordner angeben.",
+        L"Diese Version ist bereits installiert. Setup wird beendet.",
+        L"Eine neuere Version ist bereits installiert. Setup wird beendet.",
+        L"FileGather wird derzeit ausgeführt. Schließen und fortfahren?",
+        L"Installationsordner für FileGather wählen",
+        L"Dateien werden entpackt nach ",
+        L"Deinstallation und Verknüpfungen werden registriert...",
+        L"Ordner-Kontextmenü wird registriert (HKLM)...",
+        L"Installation abgeschlossen!",
+        L"Installation fehlgeschlagen. Bitte Ordnerberechtigungen prüfen.",
+        L"Installation fehlgeschlagen. Bitte Administratorrechte und Schreibrechte prüfen.",
+        L"Installationsfehler",
+        L"Mit FileGather als Quellordner öffnen",
+        L"FileGather.lnk",
+        L"FileGather - Datei-Sammler",
+        L"FileGather deinstallieren.lnk",
+        L"FileGather deinstallieren",
+    };
+    static const SetupStrings kJa = {
+        L"FileGather セットアップ",
+        L"FileGather のインストール",
+        L" インストーラー",
+        L"インストール先",
+        L"参照...",
+        L"追加オプション",
+        L"全ユーザーにフォルダー右クリックメニューを追加（ソースとして開く）",
+        L"スタートメニューにショートカットを作成",
+        L"デスクトップにショートカットを作成",
+        L"インストール完了後に FileGather を起動",
+        L"準備完了。「インストール」をクリックして開始します。",
+        L"キャンセル",
+        L"インストール",
+        L"OK",
+        L"閉じてインストール",
+        L"セットアップを終了",
+        L"通知",
+        L"有効なインストール先を指定してください。",
+        L"このバージョンは既にインストールされています。終了します。",
+        L"より新しいバージョンが既にインストールされています。終了します。",
+        L"FileGather が実行中です。閉じてインストールを続行しますか？",
+        L"FileGather のインストール先を選択",
+        L"ファイルを展開中: ",
+        L"アンインストール情報とショートカットを登録中...",
+        L"フォルダー右クリックメニューを登録中 (HKLM)...",
+        L"インストールが完了しました！",
+        L"インストールに失敗しました。フォルダーの権限を確認してください。",
+        L"インストールに失敗しました。管理者権限と書き込み権限を確認してください。",
+        L"インストール失敗",
+        L"FileGather でソースフォルダーとして開く",
+        L"FileGather.lnk",
+        L"FileGather - ファイル整理ツール",
+        L"FileGather のアンインストール.lnk",
+        L"FileGather のアンインストール",
+    };
+    static const SetupStrings kKo = {
+        L"FileGather 설치",
+        L"FileGather 설치",
+        L" 설치 프로그램",
+        L"설치 폴더",
+        L"찾아보기...",
+        L"추가 옵션",
+        L"모든 사용자 폴더 우클릭 메뉴 추가 (원본 폴더로 열기)",
+        L"시작 메뉴 바로 가기 만들기",
+        L"바탕 화면 바로 가기 만들기",
+        L"설치 완료 후 FileGather 실행",
+        L"준비되었습니다. ‘설치’를 클릭하여 시작하세요.",
+        L"취소",
+        L"설치",
+        L"확인",
+        L"닫고 설치",
+        L"설치 종료",
+        L"알림",
+        L"올바른 설치 폴더를 지정하세요.",
+        L"이 버전이 이미 설치되어 있습니다. 설치 프로그램을 종료합니다.",
+        L"더 높은 버전이 이미 설치되어 있습니다. 설치 프로그램을 종료합니다.",
+        L"FileGather가 실행 중입니다. 닫고 계속 설치하시겠습니까?",
+        L"FileGather 설치 폴더 선택",
+        L"파일 압축 푸는 중: ",
+        L"제거 정보 및 바로 가기 등록 중...",
+        L"폴더 우클릭 메뉴 등록 중 (HKLM)...",
+        L"설치가 완료되었습니다!",
+        L"설치에 실패했습니다. 폴더 권한을 확인하세요.",
+        L"설치에 실패했습니다. 관리자 권한과 쓰기 권한을 확인하세요.",
+        L"설치 실패",
+        L"FileGather 원본 폴더로 열기",
+        L"FileGather.lnk",
+        L"FileGather - 파일 수집기",
+        L"FileGather 제거.lnk",
+        L"FileGather 제거",
+    };
     switch (lang) {
         case SetupLang::ZhTW: return kZhTW;
         case SetupLang::En:   return kEn;
         case SetupLang::Ru:   return kRu;
+        case SetupLang::Es:   return kEs;
+        case SetupLang::Pt:   return kPt;
+        case SetupLang::Fr:   return kFr;
+        case SetupLang::De:   return kDe;
+        case SetupLang::Ja:   return kJa;
+        case SetupLang::Ko:   return kKo;
         case SetupLang::ZhCN:
         default:              return kZhCN;
     }
@@ -247,11 +469,17 @@ const SetupStrings& get_setup_strings(SetupLang lang) {
 
 std::wstring setup_font_family(SetupLang lang) {
     switch (lang) {
+        case SetupLang::ZhCN: return L"Microsoft YaHei UI";
         case SetupLang::ZhTW: return L"Microsoft JhengHei UI";
+        case SetupLang::Ja:   return L"Yu Gothic UI";
+        case SetupLang::Ko:   return L"Malgun Gothic";
         case SetupLang::En:
-        case SetupLang::Ru:   return L"Segoe UI";
-        case SetupLang::ZhCN:
-        default:              return L"Microsoft YaHei UI";
+        case SetupLang::Ru:
+        case SetupLang::Es:
+        case SetupLang::Pt:
+        case SetupLang::Fr:
+        case SetupLang::De:
+        default:              return L"Segoe UI";
     }
 }
 
@@ -265,6 +493,8 @@ HFONT create_setup_font(SetupLang lang, int px, UINT dpi, int weight) {
     std::wstring fam = setup_font_family(lang);
     HFONT f = mk(fam.c_str());
     if (!f && lang == SetupLang::ZhTW) f = mk(L"Microsoft YaHei UI");
+    if (!f && lang == SetupLang::Ja)   f = mk(L"Meiryo UI");
+    if (!f && (lang == SetupLang::Ja || lang == SetupLang::Ko)) f = mk(L"Microsoft YaHei UI");
     if (!f) f = mk(L"Segoe UI");
     return f;
 }
@@ -482,6 +712,12 @@ void register_uninstall_entry(const std::wstring& install_dir, SetupLang lang) {
         case SetupLang::ZhTW: disp = L"檔案歸集器 FileGather (64-bit)"; break;
         case SetupLang::En:   disp = L"FileGather (64-bit)"; break;
         case SetupLang::Ru:   disp = L"FileGather (64-разрядная)"; break;
+        case SetupLang::Es:   disp = L"FileGather (64 bits)"; break;
+        case SetupLang::Pt:   disp = L"FileGather (64 bits)"; break;
+        case SetupLang::Fr:   disp = L"FileGather (64 bits)"; break;
+        case SetupLang::De:   disp = L"FileGather (64-Bit)"; break;
+        case SetupLang::Ja:   disp = L"FileGather (64-bit)"; break;
+        case SetupLang::Ko:   disp = L"FileGather (64비트)"; break;
         case SetupLang::ZhCN:
         default:              disp = L"文件归集器 FileGather (64-bit)"; break;
     }
@@ -490,6 +726,12 @@ void register_uninstall_entry(const std::wstring& install_dir, SetupLang lang) {
         case SetupLang::ZhTW: disp = L"檔案歸集器 FileGather (32-bit)"; break;
         case SetupLang::En:   disp = L"FileGather (32-bit)"; break;
         case SetupLang::Ru:   disp = L"FileGather (32-разрядная)"; break;
+        case SetupLang::Es:   disp = L"FileGather (32 bits)"; break;
+        case SetupLang::Pt:   disp = L"FileGather (32 bits)"; break;
+        case SetupLang::Fr:   disp = L"FileGather (32 bits)"; break;
+        case SetupLang::De:   disp = L"FileGather (32-Bit)"; break;
+        case SetupLang::Ja:   disp = L"FileGather (32-bit)"; break;
+        case SetupLang::Ko:   disp = L"FileGather (32비트)"; break;
         case SetupLang::ZhCN:
         default:              disp = L"文件归集器 FileGather (32-bit)"; break;
     }
@@ -1016,10 +1258,21 @@ struct SetupUi {
                 const int cw = self->client_w;
                 const int pad_x = 26;
                 const int inner_w = cw - pad_x * 2;
-                const int br_w  = (self->lang == SetupLang::Ru) ? 96 : ((self->lang == SetupLang::En) ? 88 : 82);
-                const int ed_w  = inner_w - br_w - 8;
-                const int can_w = (self->lang == SetupLang::Ru) ? 104 : ((self->lang == SetupLang::En) ? 88 : 78);
-                const int ins_w = (self->lang == SetupLang::Ru) ? 126 : ((self->lang == SetupLang::En) ? 108 : 92);
+                auto measure_w = [&](const wchar_t* txt) -> int {
+                    if (!txt) return 0;
+                    HDC hdc = GetDC(hwnd);
+                    if (!hdc) return 0;
+                    HGDIOBJ old = SelectObject(hdc, self->font_ui);
+                    SIZE sz{};
+                    GetTextExtentPoint32W(hdc, txt, static_cast<int>(wcslen(txt)), &sz);
+                    if (old) SelectObject(hdc, old);
+                    ReleaseDC(hwnd, hdc);
+                    return MulDiv(static_cast<int>(sz.cx) + self->S(32), 96, static_cast<int>(self->dpi ? self->dpi : 96));
+                };
+                int br_w  = std::max(82, measure_w(S10n.btn_browse));
+                int can_w = std::max(78, measure_w(S10n.btn_cancel));
+                int ins_w = std::max(92, measure_w(S10n.btn_install));
+                int ed_w  = inner_w - br_w - 8;
 
                 auto mk = [&](DWORD ex, const wchar_t* cls, const wchar_t* txt, DWORD st,
                               int x, int y, int w, int h, int id) -> HWND {
@@ -1092,15 +1345,9 @@ struct SetupUi {
                 SelectObject(hdc, self->font_ui);
                 SetTextColor(hdc, Palette::Muted);
 #ifdef _WIN64
-                std::wstring sub = L"FileGather " + get_version_wide()
-                    + ((self->lang == SetupLang::Ru) ? L" · 64-разрядный установщик"
-                       : ((self->lang == SetupLang::En) ? L" · 64-bit Installer"
-                          : (L" · 64-bit" + std::wstring(S10n.subtitle_suffix))));
+                std::wstring sub = L"FileGather " + get_version_wide() + L" · 64-bit" + S10n.subtitle_suffix;
 #else
-                std::wstring sub = L"FileGather " + get_version_wide()
-                    + ((self->lang == SetupLang::Ru) ? L" · 32-разрядный установщик"
-                       : ((self->lang == SetupLang::En) ? L" · 32-bit Installer"
-                          : (L" · 32-bit" + std::wstring(S10n.subtitle_suffix))));
+                std::wstring sub = L"FileGather " + get_version_wide() + L" · 32-bit" + S10n.subtitle_suffix;
 #endif
                 RECT tr2{self->S(64), self->S(36), rc.right - self->S(20), self->S(56)};
                 DrawTextW(hdc, sub.c_str(), -1, &tr2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -1374,10 +1621,19 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     SetupUi ui;
     ui.hinst = hInstance;
     ui.lang = lang;
-    if (lang == SetupLang::ZhTW) ui.client_w = 552;
-    else if (lang == SetupLang::En) ui.client_w = 572;
-    else if (lang == SetupLang::Ru) ui.client_w = 636;
-    else ui.client_w = 520;
+    switch (lang) {
+        case SetupLang::ZhTW: ui.client_w = 560; break;
+        case SetupLang::En:   ui.client_w = 580; break;
+        case SetupLang::Ru:   ui.client_w = 644; break;
+        case SetupLang::Es:   ui.client_w = 648; break;
+        case SetupLang::Pt:   ui.client_w = 644; break;
+        case SetupLang::Fr:   ui.client_w = 652; break;
+        case SetupLang::De:   ui.client_w = 660; break;
+        case SetupLang::Ja:   ui.client_w = 592; break;
+        case SetupLang::Ko:   ui.client_w = 600; break;
+        case SetupLang::ZhCN:
+        default:              ui.client_w = 520; break;
+    }
 
     UINT dpi = 96;
     if (HDC hdc = GetDC(nullptr)) {

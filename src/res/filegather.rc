@@ -30,8 +30,8 @@ IDI_FILEGATHER ICON "filegather.ico"
 #endif
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,2,1,0
- PRODUCTVERSION 0,2,1,0
+ FILEVERSION 0,2,2,0
+ PRODUCTVERSION 0,2,2,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS FG_FILEFLAGS
  FILEOS VOS_NT_WINDOWS32
@@ -44,12 +44,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "FileGather (@bg2foa)"
             VALUE "FileDescription", FG_FILE_DESC
-            VALUE "FileVersion", "0.2.1.0"
+            VALUE "FileVersion", "0.2.2.0"
             VALUE "InternalName", "FileGather"
             VALUE "LegalCopyright", "Copyright (C) 2026 FileGather (@bg2foa) - GPL-3.0"
             VALUE "OriginalFilename", FG_ORIG_FILENAME
             VALUE "ProductName", "文件归集器 (FileGather)"
-            VALUE "ProductVersion", "0.2.1.0"
+            VALUE "ProductVersion", "0.2.2.0"
         END
     END
     BLOCK "VarFileInfo"

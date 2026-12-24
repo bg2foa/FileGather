@@ -1,4 +1,5 @@
 #include "gather.hpp"
+#include "i18n_core.hpp"
 #include "portable_device.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -18,20 +19,6 @@ namespace fg {
 namespace fs = std::filesystem;
 
 namespace {
-
-const wchar_t* tr4(UiLang lang,
-                   const wchar_t* zh_cn,
-                   const wchar_t* zh_tw,
-                   const wchar_t* en,
-                   const wchar_t* ru) {
-    switch (lang) {
-        case UiLang::ZhTW: return zh_tw;
-        case UiLang::En:   return en;
-        case UiLang::Ru:   return ru;
-        case UiLang::ZhCN:
-        default:           return zh_cn;
-    }
-}
 
 bool is_illegal_ext_char(wchar_t ch) {
     switch (ch) {
@@ -607,11 +594,10 @@ Status scan_portable_source(const GatherOptions& opt,
 
         if (on_progress && (visited_dirs % 4 == 1)) {
             ProgressInfo pi;
-            pi.stage = tr4(lang,
-                           L"正在扫描手机存储...",
-                           L"正在掃描手機儲存空間...",
-                           L"Scanning phone storage...",
-                           L"Сканирование памяти телефона...");
+            pi.stage = tr10(lang,
+                            L"正在扫描手机存储...", L"正在掃描手機儲存空間...", L"Scanning phone storage...", L"Сканирование памяти телефона...",
+                            L"Escaneando almacenamiento del teléfono...", L"Verificando armazenamento do telefone...", L"Analyse du stockage du téléphone...",
+                            L"Telefonspeicher wird durchsucht...", L"端末のストレージをスキャン中...", L"휴대폰 저장소 검색 중...");
             pi.current_file = cur_dir;
             pi.processed = out_summary.matched_total;
             pi.total = 0;
@@ -762,8 +748,14 @@ Status gather_portable_files(const GatherOptions& opt,
         if (on_progress) {
             ProgressInfo pi;
             pi.stage = (opt.action == GatherAction::Move)
-                ? tr4(lang, L"正在归集（移动）...", L"正在歸集（移動）...", L"Gathering (moving)...", L"Сбор (перемещение)...")
-                : tr4(lang, L"正在归集（复制）...", L"正在歸集（複製）...", L"Gathering (copying)...", L"Сбор (копирование)...");
+                ? tr10(lang,
+                        L"正在归集（移动）...", L"正在歸集（移動）...", L"Gathering (moving)...", L"Сбор (перемещение)...",
+                        L"Reuniendo (moviendo)...", L"Reunindo (movendo)...", L"Collecte (déplacement)...",
+                        L"Sammeln (Verschieben)...", L"整理中（移動）...", L"파일 모으는 중(이동)...")
+                : tr10(lang,
+                        L"正在归集（复制）...", L"正在歸集（複製）...", L"Gathering (copying)...", L"Сбор (копирование)...",
+                        L"Reuniendo (copiando)...", L"Reunindo (copiando)...", L"Collecte (copie)...",
+                        L"Sammeln (Kopieren)...", L"整理中（コピー）...", L"파일 모으는 중(복사)...");
             pi.current_file = f.file_name;
             pi.processed = i;
             pi.total = total;
@@ -785,11 +777,15 @@ Status gather_portable_files(const GatherOptions& opt,
             dest_dir = join_any_path(dst, safe_sub);
             if (!create_directory_recursive(dest_dir)) {
                 out_result.failed_count++;
-                out_result.errors.push_back(tr4(lang,
-                    L"无法创建子目录: ", L"無法建立子目錄: ", L"Failed to create subfolder: ", L"Не удалось создать подпапку: ") + dest_dir);
+                out_result.errors.push_back(tr10(lang,
+                    L"无法创建子目录: ", L"無法建立子目錄: ", L"Failed to create subfolder: ", L"Не удалось создать подпапку: ",
+                    L"No se pudo crear la subcarpeta: ", L"Falha ao criar subpasta: ", L"Impossible de créer le sous-dossier : ",
+                    L"Unterordner konnte nicht erstellt werden: ", L"サブフォルダーを作成できません: ", L"하위 폴더를 만들 수 없습니다: ") + dest_dir);
                 out_result.records.push_back({f.full_path, dest_dir,
-                    tr4(lang, L"失败", L"失敗", L"Failed", L"Ошибка"),
-                    tr4(lang, L"无法创建目标子目录", L"無法建立目標子目錄", L"Cannot create target subfolder", L"Не удалось создать целевую подпапку"),
+                    tr10(lang, L"失败", L"失敗", L"Failed", L"Ошибка", L"Error", L"Falha", L"Échec", L"Fehler", L"失敗", L"실패"),
+                    tr10(lang, L"无法创建目标子目录", L"無法建立目標子目錄", L"Cannot create target subfolder", L"Не удалось создать целевую подпапку",
+                          L"No se pudo crear la subcarpeta de destino", L"Não foi possível criar a subpasta de destino", L"Impossible de créer le sous-dossier cible",
+                          L"Zielunterordner konnte nicht erstellt werden", L"ターゲットのサブフォルダーを作成できません", L"대상 하위 폴더를 만들 수 없습니다"),
                     FileOpKind::Failed});
                 continue;
             }
@@ -799,8 +795,10 @@ Status gather_portable_files(const GatherOptions& opt,
         if (is_same_path(f.full_path, dest_path)) {
             out_result.skipped_same_dir++;
             out_result.records.push_back({f.full_path, dest_path,
-                tr4(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено"),
-                tr4(lang, L"文件已在目标目录", L"檔案已在目標目錄", L"File already in target folder", L"Файл уже в целевой папке"),
+                tr10(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено", L"Omitido", L"Ignorado", L"Ignoré", L"Übersprungen", L"スキップ", L"건너뜀"),
+                tr10(lang, L"文件已在目标目录", L"檔案已在目標目錄", L"File already in target folder", L"Файл уже в целевой папке",
+                          L"El archivo ya está en la carpeta de destino", L"O arquivo já está na pasta de destino", L"Le fichier est déjà dans le dossier cible",
+                          L"Datei bereits im Zielordner", L"ファイルは既にターゲットフォルダー内にあります", L"파일이 이미 대상 폴더에 있습니다"),
                 FileOpKind::Skipped});
             continue;
         }
@@ -819,8 +817,10 @@ Status gather_portable_files(const GatherOptions& opt,
             if (opt.skip_same_size && existing_size == f.file_size) {
                 out_result.skipped_duplicate++;
                 out_result.records.push_back({f.full_path, existing_dest_path,
-                    tr4(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено"),
-                    tr4(lang, L"目标已存在同名同大小文件", L"目標已存在同名同大小檔案", L"Same name and size exists in target", L"Файл с таким именем и размером уже существует"),
+                    tr10(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено", L"Omitido", L"Ignorado", L"Ignoré", L"Übersprungen", L"スキップ", L"건너뜀"),
+                    tr10(lang, L"目标已存在同名同大小文件", L"目標已存在同名同大小檔案", L"Same name and size exists in target", L"Файл с таким именем и размером уже существует",
+                          L"Ya existe un archivo con el mismo nombre y tamaño", L"Já existe um arquivo com o mesmo nome e tamanho", L"Un fichier de même nom et taille existe déjà",
+                          L"Datei mit gleichem Namen und Größe existiert bereits", L"同名同サイズのファイルが既に存在します", L"동일한 이름과 크기의 파일이 이미 있습니다"),
                     FileOpKind::Skipped});
                 continue;
             }
@@ -828,16 +828,20 @@ Status gather_portable_files(const GatherOptions& opt,
                 case DuplicatePolicy::Skip:
                     out_result.skipped_duplicate++;
                     out_result.records.push_back({f.full_path, existing_dest_path,
-                                                  tr4(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено"),
-                                                  tr4(lang, L"目标文件已存在", L"目標檔案已存在", L"Target file already exists", L"Целевой файл уже существует"),
+                                                  tr10(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено", L"Omitido", L"Ignorado", L"Ignoré", L"Übersprungen", L"スキップ", L"건너뜀"),
+                                                  tr10(lang, L"目标文件已存在", L"目標檔案已存在", L"Target file already exists", L"Целевой файл уже существует",
+                                                        L"El archivo de destino ya existe", L"O arquivo de destino já existe", L"Le fichier cible existe déjà",
+                                                        L"Zieldatei existiert bereits", L"ターゲットファイルが既に存在します", L"대상 파일이 이미 존재합니다"),
                                                   FileOpKind::Skipped});
                     continue;
                 case DuplicatePolicy::OverwriteNewer:
                     if (f.modified_time <= existing_mtime) {
                         out_result.skipped_duplicate++;
                         out_result.records.push_back({f.full_path, existing_dest_path,
-                                                      tr4(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено"),
-                                                      tr4(lang, L"目标文件不早于来源文件", L"目標檔案不早於來源檔案", L"Target file is not older than source", L"Целевой файл не старше исходного"),
+                                                      tr10(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено", L"Omitido", L"Ignorado", L"Ignoré", L"Übersprungen", L"スキップ", L"건너뜀"),
+                                                      tr10(lang, L"目标文件不早于来源文件", L"目標檔案不早於來源檔案", L"Target file is not older than source", L"Целевой файл не старше исходного",
+                                                            L"El archivo de destino no es más antiguo que el origen", L"O arquivo de destino não é mais antigo que a origem", L"Le fichier cible n'est pas plus ancien que la source",
+                                                            L"Zieldatei ist nicht älter als Quelle", L"ターゲットファイルはソースより新しいためスキップしました", L"대상 파일이 원본보다 오래되지 않았습니다"),
                                                       FileOpKind::Skipped});
                         continue;
                     }
@@ -855,11 +859,15 @@ Status gather_portable_files(const GatherOptions& opt,
                     dest_path = make_unique_target_any(dest_dir, f.file_name, name_set);
                     if (dest_path.empty()) {
                         out_result.failed_count++;
-                        out_result.errors.push_back(tr4(lang,
-                            L"无法为同名文件生成编号名称: ", L"無法為同名檔案產生編號名稱: ", L"Cannot generate unique name for: ", L"Не удалось создать уникальное имя для: ") + f.file_name);
+                        out_result.errors.push_back(tr10(lang,
+                            L"无法为同名文件生成编号名称: ", L"無法為同名檔案產生編號名稱: ", L"Cannot generate unique name for: ", L"Не удалось создать уникальное имя для: ",
+                            L"No se pudo generar un nombre único para: ", L"Não foi possível gerar nome exclusivo para: ", L"Impossible de générer un nom unique pour : ",
+                            L"Eindeutiger Name konnte nicht erzeugt werden für: ", L"重複しない名前を生成できません: ", L"고유 이름을 생성할 수 없습니다: ") + f.file_name);
                         out_result.records.push_back({f.full_path, dest_path,
-                                                      tr4(lang, L"失败", L"失敗", L"Failed", L"Ошибка"),
-                                                      tr4(lang, L"自动编号超出上限", L"自動編號超出上限", L"Auto-rename limit exceeded", L"Превышен лимит автонумерации"),
+                                                      tr10(lang, L"失败", L"失敗", L"Failed", L"Ошибка", L"Error", L"Falha", L"Échec", L"Fehler", L"失敗", L"실패"),
+                                                      tr10(lang, L"自动编号超出上限", L"自動編號超出上限", L"Auto-rename limit exceeded", L"Превышен лимит автонумерации",
+                                                            L"Límite de renombrado automático excedido", L"Limite de renomeação automática excedido", L"Limite de renumérotation automatique dépassé",
+                                                            L"Limit für automatische Umbenennung überschritten", L"自動連番の上限を超えました", L"자동 번호 매기기 한도를 초과했습니다"),
                                                       FileOpKind::Failed});
                         continue;
                     }
@@ -912,11 +920,10 @@ Status gather_portable_files(const GatherOptions& opt,
                 SetFileAttributesW(src_ext.c_str(), FILE_ATTRIBUTE_NORMAL);
                 if (!DeleteFileW(src_ext.c_str())) {
                     ok = false;
-                    err_msg = tr4(lang,
-                        L"已写入手机但删除本地原文件失败",
-                        L"已寫入手機但刪除本機原檔失敗",
-                        L"Copied to phone but failed to remove local source file",
-                        L"Скопировано на телефон, но не удалось удалить исходный файл");
+                    err_msg = tr10(lang,
+                        L"已写入手机但删除本地原文件失败", L"已寫入手機但刪除本機原檔失敗", L"Copied to phone but failed to remove local source file", L"Скопировано на телефон, но не удалось удалить исходный файл",
+                        L"Copiado al teléfono pero no se pudo eliminar el archivo local", L"Copiado para o telefone, mas falha ao remover o arquivo local", L"Copié sur le téléphone mais échec de la suppression du fichier local",
+                        L"Auf Telefon kopiert, aber lokale Quelldatei konnte nicht gelöscht werden", L"端末へコピーしましたが、ローカルの元ファイルを削除できませんでした", L"휴대폰에 복사했지만 로컬 원본 파일을 삭제하지 못했습니다");
                 }
             }
         } else if (is_portable_path(f.full_path) && is_portable_path(dest_path)) {
@@ -958,20 +965,20 @@ Status gather_portable_files(const GatherOptions& opt,
                                                                 f.file_size, f.modified_time, false};
             out_result.records.push_back({f.full_path, dest_path,
                                           opt.action == GatherAction::Move
-                                              ? tr4(lang, L"已移动", L"已移動", L"Moved", L"Перемещено")
-                                              : tr4(lang, L"已复制", L"已複製", L"Copied", L"Скопировано"),
+                                              ? tr10(lang, L"已移动", L"已移動", L"Moved", L"Перемещено", L"Movido", L"Movido", L"Déplacé", L"Verschoben", L"移動済み", L"이동됨")
+                                              : tr10(lang, L"已复制", L"已複製", L"Copied", L"Скопировано", L"Copiado", L"Copiado", L"Copié", L"Kopiert", L"コピー済み", L"복사됨"),
                                           L"",
                                           opt.action == GatherAction::Move ? FileOpKind::Moved : FileOpKind::Copied});
         } else {
             out_result.failed_count++;
             if (err_msg.empty()) {
                 err_msg = std::wstring(opt.action == GatherAction::Move
-                    ? tr4(lang, L"移动失败: ", L"移動失敗: ", L"Move failed: ", L"Ошибка перемещения: ")
-                    : tr4(lang, L"复制失败: ", L"複製失敗: ", L"Copy failed: ", L"Ошибка копирования: ")) + f.file_name;
+                    ? tr10(lang, L"移动失败: ", L"移動失敗: ", L"Move failed: ", L"Ошибка перемещения: ", L"Error al mover: ", L"Falha ao mover: ", L"Échec du déplacement : ", L"Verschieben fehlgeschlagen: ", L"移動失敗: ", L"이동 실패: ")
+                    : tr10(lang, L"复制失败: ", L"複製失敗: ", L"Copy failed: ", L"Ошибка копирования: ", L"Error al copiar: ", L"Falha ao copiar: ", L"Échec de la copie : ", L"Kopieren fehlgeschlagen: ", L"コピー失敗: ", L"복사 실패: ")) + f.file_name;
             }
             out_result.errors.push_back(err_msg);
             out_result.records.push_back({f.full_path, dest_path,
-                                          tr4(lang, L"失败", L"失敗", L"Failed", L"Ошибка"),
+                                          tr10(lang, L"失败", L"失敗", L"Failed", L"Ошибка", L"Error", L"Falha", L"Échec", L"Fehler", L"失敗", L"실패"),
                                           err_msg,
                                           FileOpKind::Failed});
         }
@@ -988,7 +995,8 @@ Status gather_portable_files(const GatherOptions& opt,
 
     if (on_progress) {
         ProgressInfo pi;
-        pi.stage = tr4(lang, L"归集完成", L"歸集完成", L"Gather complete", L"Сбор завершён");
+        pi.stage = tr10(lang, L"归集完成", L"歸集完成", L"Gather complete", L"Сбор завершён",
+                        L"Reunión completada", L"Reunião concluída", L"Collecte terminée", L"Sammeln abgeschlossen", L"整理完了", L"파일 모으기 완료");
         pi.current_file.clear();
         pi.processed = total;
         pi.total = total;
@@ -1101,11 +1109,10 @@ Status scan_matched_files(const GatherOptions& opt,
 
         if (on_progress && (visited_dirs % 16 == 1)) {
             ProgressInfo pi;
-            pi.stage = tr4(opt.ui_lang,
-                           L"正在扫描目录...",
-                           L"正在掃描目錄...",
-                           L"Scanning folder...",
-                           L"Сканирование папки...");
+            pi.stage = tr10(opt.ui_lang,
+                            L"正在扫描目录...", L"正在掃描目錄...", L"Scanning folder...", L"Сканирование папки...",
+                            L"Escaneando carpeta...", L"Verificando pasta...", L"Analyse du dossier...",
+                            L"Ordner wird durchsucht...", L"フォルダーをスキャン中...", L"폴더 검색 중...");
             pi.current_file = cur;
             pi.processed = out_summary.matched_total;
             pi.total = 0;
@@ -1280,8 +1287,14 @@ Status gather_files(const GatherOptions& opt,
         if (on_progress) {
             ProgressInfo pi;
             pi.stage = (opt.action == GatherAction::Move)
-                ? tr4(lang, L"正在归集（移动）...", L"正在歸集（移動）...", L"Gathering (moving)...", L"Сбор (перемещение)...")
-                : tr4(lang, L"正在归集（复制）...", L"正在歸集（複製）...", L"Gathering (copying)...", L"Сбор (копирование)...");
+                ? tr10(lang,
+                        L"正在归集（移动）...", L"正在歸集（移動）...", L"Gathering (moving)...", L"Сбор (перемещение)...",
+                        L"Reuniendo (moviendo)...", L"Reunindo (movendo)...", L"Collecte (déplacement)...",
+                        L"Sammeln (Verschieben)...", L"整理中（移動）...", L"파일 모으는 중(이동)...")
+                : tr10(lang,
+                        L"正在归集（复制）...", L"正在歸集（複製）...", L"Gathering (copying)...", L"Сбор (копирование)...",
+                        L"Reuniendo (copiando)...", L"Reunindo (copiando)...", L"Collecte (copie)...",
+                        L"Sammeln (Kopieren)...", L"整理中（コピー）...", L"파일 모으는 중(복사)...");
             pi.current_file = f.file_name;
             pi.processed = i;
             pi.total = total;
@@ -1303,11 +1316,15 @@ Status gather_files(const GatherOptions& opt,
             dest_dir = (fs::path(dst) / safe_sub).wstring();
             if (!create_directory_recursive(dest_dir)) {
                 out_result.failed_count++;
-                out_result.errors.push_back(tr4(lang,
-                    L"无法创建子目录: ", L"無法建立子目錄: ", L"Failed to create subdir: ", L"Не удалось создать подпапку: ") + dest_dir);
+                out_result.errors.push_back(tr10(lang,
+                    L"无法创建子目录: ", L"無法建立子目錄: ", L"Failed to create subdir: ", L"Не удалось создать подпапку: ",
+                    L"No se pudo crear la subcarpeta: ", L"Falha ao criar subpasta: ", L"Impossible de créer le sous-dossier : ",
+                    L"Unterordner konnte nicht erstellt werden: ", L"サブフォルダーを作成できません: ", L"하위 폴더를 만들 수 없습니다: ") + dest_dir);
                 FileOpRecord rec{f.full_path, dest_dir,
-                                 tr4(lang, L"失败", L"失敗", L"Failed", L"Ошибка"),
-                                 tr4(lang, L"无法创建目标子目录", L"無法建立目標子目錄", L"Cannot create target subfolder", L"Не удалось создать целевую подпапку"),
+                                 tr10(lang, L"失败", L"失敗", L"Failed", L"Ошибка", L"Error", L"Falha", L"Échec", L"Fehler", L"失敗", L"실패"),
+                                 tr10(lang, L"无法创建目标子目录", L"無法建立目標子目錄", L"Cannot create target subfolder", L"Не удалось создать целевую подпапку",
+                                       L"No se pudo crear la subcarpeta de destino", L"Não foi possível criar a subpasta de destino", L"Impossible de créer le sous-dossier cible",
+                                       L"Zielunterordner konnte nicht erstellt werden", L"ターゲットのサブフォルダーを作成できません", L"대상 하위 폴더를 만들 수 없습니다"),
                                  FileOpKind::Failed};
                 out_result.records.push_back(std::move(rec));
                 continue;
@@ -1320,8 +1337,10 @@ Status gather_files(const GatherOptions& opt,
         if (is_same_path(f.full_path, dest_path)) {
             out_result.skipped_same_dir++;
             FileOpRecord rec{f.full_path, dest_path,
-                             tr4(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено"),
-                             tr4(lang, L"文件已在目标目录", L"檔案已在目標目錄", L"File already in target folder", L"Файл уже в целевой папке"),
+                             tr10(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено", L"Omitido", L"Ignorado", L"Ignoré", L"Übersprungen", L"スキップ", L"건너뜀"),
+                             tr10(lang, L"文件已在目标目录", L"檔案已在目標目錄", L"File already in target folder", L"Файл уже в целевой папке",
+                                   L"El archivo ya está en la carpeta de destino", L"O arquivo já está na pasta de destino", L"Le fichier est déjà dans le dossier cible",
+                                   L"Datei bereits im Zielordner", L"ファイルは既にターゲットフォルダー内にあります", L"파일이 이미 대상 폴더에 있습니다"),
                              FileOpKind::Skipped};
             out_result.records.push_back(std::move(rec));
             continue;
@@ -1341,8 +1360,10 @@ Status gather_files(const GatherOptions& opt,
                     if (dsz.QuadPart == f.file_size) {
                         out_result.skipped_duplicate++;
                         FileOpRecord rec{f.full_path, dest_path,
-                                         tr4(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено"),
-                                         tr4(lang, L"目标已存在同名同大小文件", L"目標已存在同名同大小檔案", L"Same name and size exists in target", L"Файл с таким именем и размером уже существует"),
+                                         tr10(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено", L"Omitido", L"Ignorado", L"Ignoré", L"Übersprungen", L"スキップ", L"건너뜀"),
+                                         tr10(lang, L"目标已存在同名同大小文件", L"目標已存在同名同大小檔案", L"Same name and size exists in target", L"Файл с таким именем и размером уже существует",
+                                               L"Ya existe un archivo con el mismo nombre y tamaño", L"Já existe um arquivo com o mesmo nome e tamanho", L"Un fichier de même nom et taille existe déjà",
+                                               L"Datei mit gleichem Namen und Größe existiert bereits", L"同名同サイズのファイルが既に存在します", L"동일한 이름과 크기의 파일이 이미 있습니다"),
                                          FileOpKind::Skipped};
                         out_result.records.push_back(std::move(rec));
                         continue;
@@ -1354,8 +1375,10 @@ Status gather_files(const GatherOptions& opt,
                 case DuplicatePolicy::Skip: {
                     out_result.skipped_duplicate++;
                     FileOpRecord rec{f.full_path, dest_path,
-                                     tr4(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено"),
-                                     tr4(lang, L"目标文件已存在", L"目標檔案已存在", L"Target file already exists", L"Целевой файл уже существует"),
+                                     tr10(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено", L"Omitido", L"Ignorado", L"Ignoré", L"Übersprungen", L"スキップ", L"건너뜀"),
+                                     tr10(lang, L"目标文件已存在", L"目標檔案已存在", L"Target file already exists", L"Целевой файл уже существует",
+                                           L"El archivo de destino ya existe", L"O arquivo de destino já existe", L"Le fichier cible existe déjà",
+                                           L"Zieldatei existiert bereits", L"ターゲットファイルが既に存在します", L"대상 파일이 이미 존재합니다"),
                                      FileOpKind::Skipped};
                     out_result.records.push_back(std::move(rec));
                     continue;
@@ -1369,8 +1392,10 @@ Status gather_files(const GatherOptions& opt,
                             if (f.modified_time <= dst_mtime) {
                                 out_result.skipped_duplicate++;
                                 FileOpRecord rec{f.full_path, dest_path,
-                                                 tr4(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено"),
-                                                 tr4(lang, L"目标文件不早于来源文件", L"目標檔案不早於來源檔案", L"Target file is not older than source", L"Целевой файл не старше исходного"),
+                                                 tr10(lang, L"已跳过", L"已跳過", L"Skipped", L"Пропущено", L"Omitido", L"Ignorado", L"Ignoré", L"Übersprungen", L"スキップ", L"건너뜀"),
+                                                 tr10(lang, L"目标文件不早于来源文件", L"目標檔案不早於來源檔案", L"Target file is not older than source", L"Целевой файл не старше исходного",
+                                                       L"El archivo de destino no es más antiguo que el origen", L"O arquivo de destino não é mais antigo que a origem", L"Le fichier cible n'est pas plus ancien que la source",
+                                                       L"Zieldatei ist nicht älter als Quelle", L"ターゲットファイルはソースより新しいためスキップしました", L"대상 파일이 원본보다 오래되지 않았습니다"),
                                                  FileOpKind::Skipped};
                                 out_result.records.push_back(std::move(rec));
                                 continue;
@@ -1380,8 +1405,10 @@ Status gather_files(const GatherOptions& opt,
                         dest_path = make_unique_target_path(dest_dir, f.file_name, reserved_targets);
                         if (dest_path.empty()) {
                             out_result.failed_count++;
-                            out_result.errors.push_back(tr4(lang,
-                                L"无法为同名文件生成编号名称: ", L"無法為同名檔案產生編號名稱: ", L"Cannot generate unique name for: ", L"Не удалось создать уникальное имя для: ") + f.file_name);
+                            out_result.errors.push_back(tr10(lang,
+                                L"无法为同名文件生成编号名称: ", L"無法為同名檔案產生編號名稱: ", L"Cannot generate unique name for: ", L"Не удалось создать уникальное имя для: ",
+                                L"No se pudo generar un nombre único para: ", L"Não foi possível gerar nome exclusivo para: ", L"Impossible de générer un nom unique pour : ",
+                                L"Eindeutiger Name konnte nicht erzeugt werden für: ", L"重複しない名前を生成できません: ", L"고유 이름을 생성할 수 없습니다: ") + f.file_name);
                             continue;
                         }
                     }
@@ -1395,11 +1422,15 @@ Status gather_files(const GatherOptions& opt,
                     dest_path = make_unique_target_path(dest_dir, f.file_name, reserved_targets);
                     if (dest_path.empty()) {
                         out_result.failed_count++;
-                        out_result.errors.push_back(tr4(lang,
-                            L"无法为同名文件生成编号名称: ", L"無法為同名檔案產生編號名稱: ", L"Cannot generate unique name for: ", L"Не удалось создать уникальное имя для: ") + f.file_name);
+                        out_result.errors.push_back(tr10(lang,
+                            L"无法为同名文件生成编号名称: ", L"無法為同名檔案產生編號名稱: ", L"Cannot generate unique name for: ", L"Не удалось создать уникальное имя для: ",
+                            L"No se pudo generar un nombre único para: ", L"Não foi possível gerar nome exclusivo para: ", L"Impossible de générer un nom unique pour : ",
+                            L"Eindeutiger Name konnte nicht erzeugt werden für: ", L"重複しない名前を生成できません: ", L"고유 이름을 생성할 수 없습니다: ") + f.file_name);
                         FileOpRecord rec{f.full_path, dest_path,
-                                         tr4(lang, L"失败", L"失敗", L"Failed", L"Ошибка"),
-                                         tr4(lang, L"自动编号超出上限", L"自動編號超出上限", L"Auto-rename limit exceeded", L"Превышен лимит автонумерации"),
+                                         tr10(lang, L"失败", L"失敗", L"Failed", L"Ошибка", L"Error", L"Falha", L"Échec", L"Fehler", L"失敗", L"실패"),
+                                         tr10(lang, L"自动编号超出上限", L"自動編號超出上限", L"Auto-rename limit exceeded", L"Превышен лимит автонумерации",
+                                               L"Límite de renombrado automático excedido", L"Limite de renomeação automática excedido", L"Limite de renumérotation automatique dépassé",
+                                               L"Limit für automatische Umbenennung überschritten", L"自動連番の上限を超えました", L"자동 번호 매기기 한도를 초과했습니다"),
                                          FileOpKind::Failed};
                         out_result.records.push_back(std::move(rec));
                         continue;
@@ -1453,18 +1484,20 @@ Status gather_files(const GatherOptions& opt,
                 out_result.total_bytes_processed += f.file_size;
                 reserved_targets.insert(to_lower_ascii(dest_path));
                 out_result.records.push_back({f.full_path, dest_path,
-                                              tr4(lang, L"已移动", L"已移動", L"Moved", L"Перемещено"),
+                                              tr10(lang, L"已移动", L"已移動", L"Moved", L"Перемещено", L"Movido", L"Movido", L"Déplacé", L"Verschoben", L"移動済み", L"이동됨"),
                                               L"",
                                               FileOpKind::Moved});
             } else {
                 DWORD err = GetLastError();
                 out_result.failed_count++;
-                std::wstring emsg = std::wstring(tr4(lang,
-                    L"移动失败 (错误码 ", L"移動失敗 (錯誤碼 ", L"Move failed (error ", L"Ошибка перемещения (код "))
+                std::wstring emsg = std::wstring(tr10(lang,
+                    L"移动失败 (错误码 ", L"移動失敗 (錯誤碼 ", L"Move failed (error ", L"Ошибка перемещения (код ",
+                    L"Error al mover (código ", L"Falha ao mover (erro ", L"Échec du déplacement (erreur ",
+                    L"Verschieben fehlgeschlagen (Fehler ", L"移動失敗 (エラー ", L"이동 실패 (오류 "))
                     + std::to_wstring(err) + L"): " + f.file_name;
                 out_result.errors.push_back(emsg);
                 out_result.records.push_back({f.full_path, dest_path,
-                                              tr4(lang, L"失败", L"失敗", L"Failed", L"Ошибка"),
+                                              tr10(lang, L"失败", L"失敗", L"Failed", L"Ошибка", L"Error", L"Falha", L"Échec", L"Fehler", L"失敗", L"실패"),
                                               emsg,
                                               FileOpKind::Failed});
             }
@@ -1484,18 +1517,20 @@ Status gather_files(const GatherOptions& opt,
                 out_result.total_bytes_processed += f.file_size;
                 reserved_targets.insert(to_lower_ascii(dest_path));
                 out_result.records.push_back({f.full_path, dest_path,
-                                              tr4(lang, L"已复制", L"已複製", L"Copied", L"Скопировано"),
+                                              tr10(lang, L"已复制", L"已複製", L"Copied", L"Скопировано", L"Copiado", L"Copiado", L"Copié", L"Kopiert", L"コピー済み", L"복사됨"),
                                               L"",
                                               FileOpKind::Copied});
             } else {
                 DWORD err = GetLastError();
                 out_result.failed_count++;
-                std::wstring emsg = std::wstring(tr4(lang,
-                    L"复制失败 (错误码 ", L"複製失敗 (錯誤碼 ", L"Copy failed (error ", L"Ошибка копирования (код "))
+                std::wstring emsg = std::wstring(tr10(lang,
+                    L"复制失败 (错误码 ", L"複製失敗 (錯誤碼 ", L"Copy failed (error ", L"Ошибка копирования (код ",
+                    L"Error al copiar (código ", L"Falha ao copiar (erro ", L"Échec de la copie (erreur ",
+                    L"Kopieren fehlgeschlagen (Fehler ", L"コピー失敗 (エラー ", L"복사 실패 (오류 "))
                     + std::to_wstring(err) + L"): " + f.file_name;
                 out_result.errors.push_back(emsg);
                 out_result.records.push_back({f.full_path, dest_path,
-                                              tr4(lang, L"失败", L"失敗", L"Failed", L"Ошибка"),
+                                              tr10(lang, L"失败", L"失敗", L"Failed", L"Ошибка", L"Error", L"Falha", L"Échec", L"Fehler", L"失敗", L"실패"),
                                               emsg,
                                               FileOpKind::Failed});
             }
@@ -1514,7 +1549,8 @@ Status gather_files(const GatherOptions& opt,
 
     if (on_progress) {
         ProgressInfo pi;
-        pi.stage = tr4(lang, L"归集完成", L"歸集完成", L"Gather complete", L"Сбор завершён");
+        pi.stage = tr10(lang, L"归集完成", L"歸集完成", L"Gather complete", L"Сбор завершён",
+                        L"Reunión completada", L"Reunião concluída", L"Collecte terminée", L"Sammeln abgeschlossen", L"整理完了", L"파일 모으기 완료");
         pi.current_file.clear();
         pi.processed = total;
         pi.total = total;
@@ -1559,47 +1595,16 @@ Status list_directory_entries(const std::wstring& dir_path,
         info.is_dir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
         info.modified_time = filetime_to_i64(fd.ftLastWriteTime);
         info.modified_str = format_filetime_local(info.modified_time);
-
-        if (info.is_dir) {
-            info.size_str = L"<DIR>";
-            info.type_str = tr4(ui_lang, L"文件夹", L"資料夾", L"Folder", L"Папка");
-        } else {
+        info.size_str = info.is_dir ? L"<DIR>" : L"";
+        if (!info.is_dir) {
             ULARGE_INTEGER sz{};
             sz.LowPart = fd.nFileSizeLow;
             sz.HighPart = fd.nFileSizeHigh;
             info.file_size = sz.QuadPart;
             info.size_str = format_size_human(info.file_size);
             info.ext_clean = get_file_extension_clean(name);
-            if (ui_lang == UiLang::En) {
-                if (info.ext_clean.empty()) {
-                    info.type_str = L"File";
-                } else {
-                    std::wstring up = to_lower_ascii(info.ext_clean);
-                    for (auto& ch : up) {
-                        if (ch >= L'a' && ch <= L'z') ch = static_cast<wchar_t>(ch - L'a' + L'A');
-                    }
-                    info.type_str = up + L" File";
-                }
-            } else if (ui_lang == UiLang::Ru) {
-                if (info.ext_clean.empty()) {
-                    info.type_str = L"Файл";
-                } else {
-                    std::wstring up = to_lower_ascii(info.ext_clean);
-                    for (auto& ch : up) {
-                        if (ch >= L'a' && ch <= L'z') ch = static_cast<wchar_t>(ch - L'a' + L'A');
-                    }
-                    info.type_str = up + L" файл";
-                }
-            } else {
-                const wchar_t* file_word = (ui_lang == UiLang::ZhTW) ? L"檔案" : L"文件";
-                info.type_str = info.ext_clean.empty()
-                    ? file_word
-                    : (to_lower_ascii(info.ext_clean) + L" " + file_word);
-                for (auto& ch : info.type_str) {
-                    if (ch >= L'a' && ch <= L'z') ch = static_cast<wchar_t>(ch - L'a' + L'A');
-                }
-            }
         }
+        info.type_str = format_entry_type_label(ui_lang, info.is_dir, info.ext_clean);
         out_entries.push_back(std::move(info));
     } while (FindNextFileW(hFind, &fd));
     FindClose(hFind);

@@ -242,7 +242,7 @@ void test_portable_path_and_device_apis() {
 void test_setup_install_path_rules() {
     namespace sp = fg::setup_path;
 
-    check(std::string(kVersionString) == "0.2.1", "version string is 0.2.1");
+    check(std::string(kVersionString) == "0.2.2", "version string is 0.2.2");
 
     // Default install path -> C:\Program Files\bg2foa-tools\FileGather
     check(sp::make_default_install_dir(L"C:\\Program Files") == L"C:\\Program Files\\bg2foa-tools\\FileGather",
@@ -323,23 +323,35 @@ void test_localization_i18n(const fs::path& root) {
     using namespace fg::gui;
     namespace sp = fg::setup_path;
 
-    // 1. Language dropdown order: 简中 -> 繁中 -> 其他语言按英文首字母排序 (English -> Russian)
+    // 1. Language dropdown order: 简中 -> 繁中 -> 其他语言按英文首字母升序排列
+    //    Expected: ZhCN, ZhTW, English, French, German, Japanese, Korean, Portuguese, Russian, Spanish
     auto opts = get_ordered_language_options();
-    check(opts.size() == 4, "language menu has 4 options");
-    if (opts.size() == 4) {
+    check(opts.size() == 10, "language menu has 10 options");
+    if (opts.size() == 10) {
         check(opts[0].mode == LangMode::ZhCN && std::wstring(opts[0].label).find(L"简体中文") != std::wstring::npos,
               "language menu [0] is Simplified Chinese");
         check(opts[1].mode == LangMode::ZhTW && std::wstring(opts[1].label).find(L"繁體中文") != std::wstring::npos,
               "language menu [1] is Traditional Chinese");
-        check(opts[2].mode == LangMode::EnUS && std::string(opts[2].en_sort_key) == "English",
-              "language menu [2] is English (E)");
-        check(opts[3].mode == LangMode::RuRU && std::string(opts[3].en_sort_key) == "Russian",
-              "language menu [3] is Russian (R)");
-        check(std::string(opts[2].en_sort_key) < std::string(opts[3].en_sort_key),
-              "other languages sorted alphabetically by English first letter");
+        const LangMode expected_rest[8] = {
+            LangMode::EnUS, LangMode::FrFR, LangMode::DeDE, LangMode::JaJP,
+            LangMode::KoKR, LangMode::PtBR, LangMode::RuRU, LangMode::EsES
+        };
+        const char* expected_keys[8] = {
+            "English", "French", "German", "Japanese", "Korean", "Portuguese", "Russian", "Spanish"
+        };
+        bool order_ok = true;
+        for (int i = 0; i < 8; ++i) {
+            if (opts[2 + i].mode != expected_rest[i] || std::string(opts[2 + i].en_sort_key) != expected_keys[i]) {
+                order_ok = false;
+            }
+            if (i > 0 && !(std::string(expected_keys[i - 1]) < std::string(expected_keys[i]))) {
+                order_ok = false;
+            }
+        }
+        check(order_ok, "language menu [2..9] sorted alphabetically by English name (E,F,G,J,K,P,R,S)");
     }
 
-    // 2. System locale & LANGID mapping
+    // 2. System locale & LANGID mapping across all 10 languages
     check(locale_name_to_lang(L"zh-CN") == ActiveLang::ZhCN, "locale zh-CN -> ZhCN");
     check(locale_name_to_lang(L"zh-SG") == ActiveLang::ZhCN, "locale zh-SG -> ZhCN");
     check(locale_name_to_lang(L"zh-TW") == ActiveLang::ZhTW, "locale zh-TW -> ZhTW");
@@ -347,76 +359,113 @@ void test_localization_i18n(const fs::path& root) {
     check(locale_name_to_lang(L"zh-MO") == ActiveLang::ZhTW, "locale zh-MO -> ZhTW");
     check(locale_name_to_lang(L"zh-Hant-TW") == ActiveLang::ZhTW, "locale zh-Hant-TW -> ZhTW");
     check(locale_name_to_lang(L"ru-RU") == ActiveLang::Ru, "locale ru-RU -> Ru");
+    check(locale_name_to_lang(L"es-ES") == ActiveLang::Es, "locale es-ES -> Es");
+    check(locale_name_to_lang(L"es-MX") == ActiveLang::Es, "locale es-MX -> Es");
+    check(locale_name_to_lang(L"pt-BR") == ActiveLang::Pt, "locale pt-BR -> Pt");
+    check(locale_name_to_lang(L"pt-PT") == ActiveLang::Pt, "locale pt-PT -> Pt");
+    check(locale_name_to_lang(L"fr-FR") == ActiveLang::Fr, "locale fr-FR -> Fr");
+    check(locale_name_to_lang(L"de-DE") == ActiveLang::De, "locale de-DE -> De");
+    check(locale_name_to_lang(L"ja-JP") == ActiveLang::Ja, "locale ja-JP -> Ja");
+    check(locale_name_to_lang(L"ko-KR") == ActiveLang::Ko, "locale ko-KR -> Ko");
     check(locale_name_to_lang(L"en-US") == ActiveLang::En, "locale en-US -> En");
-    check(lang_id_to_active_lang(MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL)) == ActiveLang::ZhTW,
-          "LANGID zh-TW -> ZhTW");
-    check(lang_id_to_active_lang(MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED)) == ActiveLang::ZhCN,
-          "LANGID zh-CN -> ZhCN");
-    check(lang_id_to_active_lang(LANG_RUSSIAN) == ActiveLang::Ru, "LANGID ru -> Ru");
-    check(lang_id_to_active_lang(LANG_ENGLISH) == ActiveLang::En, "LANGID en -> En");
 
-    // 3. All 4 UI string tables populated & English strings contain no '&'
-    for (ActiveLang al : {ActiveLang::ZhCN, ActiveLang::ZhTW, ActiveLang::En, ActiveLang::Ru}) {
-        const auto& s = get_strings(al);
-        check(s.lang == al, "LangStrings.lang matches requested ActiveLang");
-        check(s.app_title_main && s.app_title_main[0] != L'\0', "app_title_main non-empty");
-        check(s.btn_language && s.btn_language[0] != L'\0', "btn_language non-empty");
-        check(s.btn_about && s.btn_about[0] != L'\0', "btn_about non-empty");
-        check(s.btn_options && s.btn_options[0] != L'\0', "btn_options non-empty");
-        check(s.btn_start_gather && s.btn_start_gather[0] != L'\0', "btn_start_gather non-empty");
-        check(s.btn_phone_storage && s.btn_phone_storage[0] != L'\0', "btn_phone_storage non-empty");
-        check(s.pane_source_title && s.pane_source_title[0] != L'\0', "pane_source_title non-empty");
-        check(s.pane_target_title && s.pane_target_title[0] != L'\0', "pane_target_title non-empty");
-        check(s.status_ready && s.status_ready[0] != L'\0', "status_ready non-empty");
-        check(s.btn_ok && s.btn_ok[0] != L'\0' && s.btn_cancel && s.btn_cancel[0] != L'\0', "ok/cancel non-empty");
-    }
-    const auto& en = get_strings(ActiveLang::En);
+    check(lang_id_to_active_lang(MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL)) == ActiveLang::ZhTW, "LANGID zh-TW");
+    check(lang_id_to_active_lang(MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED)) == ActiveLang::ZhCN, "LANGID zh-CN");
+    check(lang_id_to_active_lang(LANG_RUSSIAN)    == ActiveLang::Ru, "LANGID ru");
+    check(lang_id_to_active_lang(LANG_SPANISH)    == ActiveLang::Es, "LANGID es");
+    check(lang_id_to_active_lang(LANG_PORTUGUESE) == ActiveLang::Pt, "LANGID pt");
+    check(lang_id_to_active_lang(LANG_FRENCH)     == ActiveLang::Fr, "LANGID fr");
+    check(lang_id_to_active_lang(LANG_GERMAN)     == ActiveLang::De, "LANGID de");
+    check(lang_id_to_active_lang(LANG_JAPANESE)   == ActiveLang::Ja, "LANGID ja");
+    check(lang_id_to_active_lang(LANG_KOREAN)     == ActiveLang::Ko, "LANGID ko");
+    check(lang_id_to_active_lang(LANG_ENGLISH)    == ActiveLang::En, "LANGID en");
+
+    // 3. All 10 UI string tables populated & no '&' in UI strings
+    const ActiveLang all_langs[10] = {
+        ActiveLang::ZhCN, ActiveLang::ZhTW, ActiveLang::En, ActiveLang::Ru,
+        ActiveLang::Es, ActiveLang::Pt, ActiveLang::Fr, ActiveLang::De,
+        ActiveLang::Ja, ActiveLang::Ko
+    };
     auto has_amp = [](const wchar_t* str) {
         return str && std::wstring(str).find(L'&') != std::wstring::npos;
     };
-    check(!has_amp(en.btn_options) && !has_amp(en.btn_start_gather) && !has_amp(en.opts_sec_type_ext) &&
-          !has_amp(en.about_title) && !has_amp(en.status_ready),
-          "English UI strings never contain '&'");
+    for (ActiveLang al : all_langs) {
+        const auto& s = get_strings(al);
+        bool ok = (s.lang == al) &&
+                  s.app_title_main && s.app_title_main[0] != L'\0' &&
+                  s.btn_language && s.btn_language[0] != L'\0' &&
+                  s.btn_about && s.btn_about[0] != L'\0' &&
+                  s.btn_options && s.btn_options[0] != L'\0' &&
+                  s.btn_start_gather && s.btn_start_gather[0] != L'\0' &&
+                  s.btn_phone_storage && s.btn_phone_storage[0] != L'\0' &&
+                  s.pane_source_title && s.pane_source_title[0] != L'\0' &&
+                  s.pane_target_title && s.pane_target_title[0] != L'\0' &&
+                  s.status_ready && s.status_ready[0] != L'\0' &&
+                  s.about_github_prefix && s.about_github_prefix[0] != L'\0' &&
+                  s.opts_sec_type_ext && s.opts_sec_type_ext[0] != L'\0' &&
+                  s.ext_placeholder && std::wstring(s.ext_placeholder).find(L".jpg, .png") != std::wstring::npos &&
+                  s.btn_ok && s.btn_ok[0] != L'\0' &&
+                  s.btn_cancel && s.btn_cancel[0] != L'\0' &&
+                  !has_amp(s.btn_options) && !has_amp(s.btn_start_gather) &&
+                  !has_amp(s.opts_sec_type_ext) && !has_amp(s.about_title) && !has_amp(s.status_ready);
+        check(ok, "all 10 LangStrings tables populated and clean without '&'");
+    }
 
-    // 4. Core UiLang directory & gather localization across all 4 languages
+    // 4. Core UiLang directory & gather localization across all 10 languages
     fs::path loc_src = root / L"i18n_src";
     fs::path loc_dst = root / L"i18n_dst";
     write_text_file(loc_src / L"sub" / L"demo.txt", "hello");
 
-    std::vector<DirEntryInfo> e_cn, e_tw, e_en, e_ru;
-    check(list_directory_entries(loc_src.wstring(), e_cn, false, UiLang::ZhCN).ok() && e_cn[0].type_str == L"文件夹",
-          "list_directory_entries ZhCN folder label");
-    check(list_directory_entries(loc_src.wstring(), e_tw, false, UiLang::ZhTW).ok() && e_tw[0].type_str == L"資料夾",
-          "list_directory_entries ZhTW folder label");
-    check(list_directory_entries(loc_src.wstring(), e_en, false, UiLang::En).ok() && e_en[0].type_str == L"Folder",
-          "list_directory_entries En folder label");
-    check(list_directory_entries(loc_src.wstring(), e_ru, false, UiLang::Ru).ok() && e_ru[0].type_str == L"Папка",
-          "list_directory_entries Ru folder label");
+    const UiLang all_ui[10] = {
+        UiLang::ZhCN, UiLang::ZhTW, UiLang::En, UiLang::Ru,
+        UiLang::Es, UiLang::Pt, UiLang::Fr, UiLang::De, UiLang::Ja, UiLang::Ko
+    };
+    const wchar_t* expected_folder[10] = {
+        L"文件夹", L"資料夾", L"Folder", L"Папка",
+        L"Carpeta", L"Pasta", L"Dossier", L"Ordner", L"フォルダー", L"폴더"
+    };
+    for (int i = 0; i < 10; ++i) {
+        std::vector<DirEntryInfo> ents;
+        Status lst = list_directory_entries(loc_src.wstring(), ents, false, all_ui[i]);
+        check(lst.ok() && ents.size() == 1 && ents[0].type_str == expected_folder[i],
+              "list_directory_entries localized folder label (10 langs)");
 
-    for (UiLang ul : {UiLang::ZhCN, UiLang::ZhTW, UiLang::En, UiLang::Ru}) {
         GatherOptions gopt;
         gopt.source_dir = loc_src.wstring();
-        gopt.target_dir = (loc_dst / std::to_wstring(static_cast<int>(ul))).wstring();
+        gopt.target_dir = (loc_dst / std::to_wstring(i)).wstring();
         gopt.extensions = {L"txt"};
         gopt.action = GatherAction::Copy;
-        gopt.ui_lang = ul;
+        gopt.ui_lang = all_ui[i];
         GatherResult gres;
         Status gst = gather_files(gopt, gres);
         check(gst.ok() && gres.copied_count == 1 && gres.records.size() == 1 &&
               gres.records[0].kind == FileOpKind::Copied && !gres.records[0].action_str.empty(),
-              "gather_files localized action_str & FileOpKind");
+              "gather_files localized action_str & FileOpKind (10 langs)");
     }
 
-    // 5. Installer SetupLang system locale & override parsing
+    // 5. Installer SetupLang system locale & override parsing across all 10 languages
     check(sp::locale_name_to_setup_lang(L"zh-CN") == sp::SetupLang::ZhCN, "setup locale zh-CN");
     check(sp::locale_name_to_setup_lang(L"zh-TW") == sp::SetupLang::ZhTW, "setup locale zh-TW");
-    check(sp::locale_name_to_setup_lang(L"ru-RU") == sp::SetupLang::Ru, "setup locale ru-RU");
     check(sp::locale_name_to_setup_lang(L"en-US") == sp::SetupLang::En, "setup locale en-US");
+    check(sp::locale_name_to_setup_lang(L"ru-RU") == sp::SetupLang::Ru, "setup locale ru-RU");
+    check(sp::locale_name_to_setup_lang(L"es-ES") == sp::SetupLang::Es, "setup locale es-ES");
+    check(sp::locale_name_to_setup_lang(L"pt-BR") == sp::SetupLang::Pt, "setup locale pt-BR");
+    check(sp::locale_name_to_setup_lang(L"fr-FR") == sp::SetupLang::Fr, "setup locale fr-FR");
+    check(sp::locale_name_to_setup_lang(L"de-DE") == sp::SetupLang::De, "setup locale de-DE");
+    check(sp::locale_name_to_setup_lang(L"ja-JP") == sp::SetupLang::Ja, "setup locale ja-JP");
+    check(sp::locale_name_to_setup_lang(L"ko-KR") == sp::SetupLang::Ko, "setup locale ko-KR");
+
     sp::SetupLang sl = sp::SetupLang::ZhCN;
     check(sp::parse_setup_lang_override(L"zh-TW", sl) && sl == sp::SetupLang::ZhTW, "setup override zh-TW");
     check(sp::parse_setup_lang_override(L"ru-RU", sl) && sl == sp::SetupLang::Ru, "setup override ru-RU");
+    check(sp::parse_setup_lang_override(L"es-ES", sl) && sl == sp::SetupLang::Es, "setup override es-ES");
+    check(sp::parse_setup_lang_override(L"pt-BR", sl) && sl == sp::SetupLang::Pt, "setup override pt-BR");
+    check(sp::parse_setup_lang_override(L"fr-FR", sl) && sl == sp::SetupLang::Fr, "setup override fr-FR");
+    check(sp::parse_setup_lang_override(L"de-DE", sl) && sl == sp::SetupLang::De, "setup override de-DE");
+    check(sp::parse_setup_lang_override(L"ja-JP", sl) && sl == sp::SetupLang::Ja, "setup override ja-JP");
+    check(sp::parse_setup_lang_override(L"ko-KR", sl) && sl == sp::SetupLang::Ko, "setup override ko-KR");
     check(sp::parse_setup_lang_override(L"en-US", sl) && sl == sp::SetupLang::En, "setup override en-US");
-    check(!sp::parse_setup_lang_override(L"fr-FR", sl), "setup override unsupported rejected");
+    check(!sp::parse_setup_lang_override(L"it-IT", sl), "setup override unsupported rejected");
 }
 
 } // namespace
